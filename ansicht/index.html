@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Barbarossa 1941 – Lagekarte</title>
 <meta name="claude:search" content="Interaktive Lagekarte zum Unternehmen Barbarossa am 22. Juni 1941 abends, nach dem Atlas des deutschen Generalstabs. Zeigt deutsche, rumänische und sowjetische Divisionen, Korps und Armeen als Truppensymbole auf einer zoombaren Karte Osteuropas mit Frontlinie und Vorstoßpfeilen. Wirkt wie eine historische Lagekarte im Stil einer Geschichtsdoku.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -254,5 +254,7 @@ loadDay(0);
 layout();
 }
 </script>
+<style>/* mobil-v2 */html{touch-action:pan-x pan-y}</style>
+<script>['gesturestart','gesturechange','gestureend'].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault()},{passive:false})});document.addEventListener('touchmove',function(e){if(e.scale&&e.scale!==1)e.preventDefault()},{passive:false});</script>
 </body>
 </html>

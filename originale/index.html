@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Barbarossa 1941 – Originalkarten</title>
 <style>
 :root{--bg:#1a1c1e;--ink:#ece9e1;--mute:#a7a59d;--acc:#d9b45a;--card:rgba(24,26,28,.88);--line:rgba(255,255,255,.14)}
@@ -262,5 +262,7 @@ function laden(){
 laden(); kopf(); jetzt();
 })();
 </script>
+<!-- mobil-v2 -->
+<script>['gesturestart','gesturechange','gestureend'].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault()},{passive:false})});document.addEventListener('touchmove',function(e){if(e.scale&&e.scale!==1)e.preventDefault()},{passive:false});</script>
 </body>
 </html>
