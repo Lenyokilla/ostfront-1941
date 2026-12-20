@@ -7,7 +7,7 @@
 <style>
 :root{--bg:#1a1c1e;--ink:#ece9e1;--mute:#a7a59d;--acc:#d9b45a;--card:rgba(24,26,28,.88);--line:rgba(255,255,255,.14)}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#d9d6cc;color:var(--ink);font:15px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-user-select:none;user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;background:#d9d6cc;color:var(--ink);font:15px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-user-select:none;user-select:none}
 #karte{position:fixed;inset:0;overflow:hidden;cursor:grab;touch-action:none;background:#d9d6cc}
 #karte.zieht{cursor:grabbing}
 .ebene{position:absolute;inset:0;transition:opacity .3s ease}
@@ -16,10 +16,10 @@ header{position:fixed;left:12px;top:12px;background:var(--card);border:1px solid
 #datum{font-size:26px;font-weight:700;letter-spacing:.01em;line-height:1.1}
 #titel{color:var(--mute);font-size:13px;margin-top:2px}
 .leiste{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);max-width:calc(100vw - 24px)}
-button{font:inherit;color:var(--ink);background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:8px;height:36px;min-width:36px;padding:0 10px;cursor:pointer}
+button{touch-action:manipulation;font:inherit;color:var(--ink);background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:8px;height:36px;min-width:36px;padding:0 10px;cursor:pointer}
 button:hover{background:rgba(255,255,255,.15)}
 button:disabled{opacity:.35;cursor:default}
-#tage{display:flex;gap:3px;overflow-x:auto;scrollbar-width:none;max-width:min(70vw,760px)}
+#tage{display:flex;gap:3px;overflow-x:auto;touch-action:pan-x;overscroll-behavior:contain;scrollbar-width:none;max-width:min(70vw,760px)}
 #tage::-webkit-scrollbar{display:none}
 #tage button{height:36px;min-width:0;padding:0 7px;font-size:12px;line-height:1.05;white-space:nowrap}
 #tage button.an{background:var(--acc);color:#1a1a1a;border-color:var(--acc);font-weight:700}
@@ -31,7 +31,8 @@ button:disabled{opacity:.35;cursor:default}
 #lade{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--card);border-radius:20px;padding:4px 12px;font-size:12px;color:var(--mute);opacity:0;transition:opacity .2s}
 #lade.an{opacity:1}
 #fehler{position:fixed;inset:0;display:none;align-items:center;justify-content:center;color:#222;font-size:16px;padding:30px;text-align:center}
-@media (max-width:640px){#datum{font-size:20px}#tage{max-width:52vw}}
+@media (max-width:640px){#datum{font-size:18px}#titel{font-size:12px}header{max-width:calc(100vw - 80px);padding:8px 12px}.leiste{bottom:max(10px,env(safe-area-inset-bottom));gap:6px;padding:6px}#zurueck,#vor{width:48px;height:44px;font-size:18px}#tage{max-width:calc(100vw - 150px)}#tage button{height:44px;padding:0 9px;font-size:13px}.zoom button{width:44px;height:44px}#hilfe{right:12px;top:auto;bottom:80px;max-width:none;left:12px}}
+/* mobil-v1 */
 </style>
 </head>
 <body>
@@ -46,7 +47,7 @@ button:disabled{opacity:.35;cursor:default}
 </div>
 <div id="hilfe">
   <b>Blättern:</b> Pfeiltasten ← → oder Knöpfe unten. Ausschnitt und Zoom bleiben dabei stehen.<br>
-  <b>Zoomen:</b> Mausrad, Zwei-Finger-Geste oder + / −. <b>0</b> zeigt das ganze Blatt.<br>
+  <b>Zoomen:</b> Mausrad, Zwei-Finger-Geste, Doppeltipp oder + / −. <b>0</b> zeigt das ganze Blatt.<br>
   <b>Verschieben:</b> ziehen.<br>
   <b>Vergleichen:</b> Leertaste gedrückt halten zeigt den Vortag.<br>
   Die Blätter sind auf Blatt 5 (22.6.) ausgerichtet, Abweichung meist unter 5 Bildpunkten.
@@ -184,7 +185,7 @@ function kopf(){
   document.getElementById('zurueck').disabled=idx===0;
   document.getElementById('vor').disabled=idx===L.length-1;
   document.querySelectorAll('#tage button').forEach((bt,i)=>bt.classList.toggle('an',i===idx));
-  const an=document.querySelector('#tage button.an'); if(an) an.scrollIntoView({block:'nearest',inline:'center'});
+  const an=document.querySelector('#tage button.an'); if(an){const t=document.getElementById('tage'); t.scrollTo({left:an.offsetLeft-t.clientWidth/2+an.offsetWidth/2,behavior:'smooth'})} scrollTo(0,0);
 }
 // Tagesknöpfe
 const tage=document.getElementById('tage');
@@ -227,7 +228,11 @@ karte.addEventListener('pointermove',ev=>{
   if(zeiger.size===1){cx-=(ev.clientX-ox)/s;cy-=(ev.clientY-oy)/s;render()}
   else if(zeiger.size===2){const p=[...zeiger.values()];const d=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1]);const r=karte.getBoundingClientRect();if(pinchD)zoomUm(d/pinchD,(p[0][0]+p[1][0])/2-r.left,(p[0][1]+p[1][1])/2-r.top);pinchD=d}
 });
-function los(ev){zeiger.delete(ev.pointerId);pinchD=0;if(!zeiger.size)karte.classList.remove('zieht')}
+let tippT=0,tippP=null,bewegt=0;
+karte.addEventListener('pointerdown',ev=>{if(zeiger.size===0)bewegt=0},true);
+karte.addEventListener('pointermove',ev=>{if(zeiger.has(ev.pointerId))bewegt++});
+function los(ev){const war=zeiger.size; zeiger.delete(ev.pointerId);pinchD=0;if(!zeiger.size)karte.classList.remove('zieht');
+  if(ev.type==='pointerup'&&ev.pointerType!=='mouse'&&war===1&&bewegt<3){const n=Date.now(); if(n-tippT<320&&tippP&&Math.hypot(ev.clientX-tippP[0],ev.clientY-tippP[1])<30){const r=karte.getBoundingClientRect();zoomUm(2,ev.clientX-r.left,ev.clientY-r.top);tippT=0} else {tippT=n;tippP=[ev.clientX,ev.clientY]}}}
 karte.addEventListener('pointerup',los);karte.addEventListener('pointercancel',los);
 karte.addEventListener('dblclick',ev=>{const r=karte.getBoundingClientRect();zoomUm(ev.shiftKey?1/2:2,ev.clientX-r.left,ev.clientY-r.top)});
 // Tastatur
@@ -241,6 +246,10 @@ addEventListener('keydown',ev=>{
 });
 addEventListener('keyup',ev=>{if(ev.key===' '&&vergleich){alt=aktivBlatt();vergleich=false;kopf();jetzt()}});
 addEventListener('resize',render);
+// iOS: Seitenzoom (Doppeltipp, Pinch außerhalb der Karte) und Verrutschen der Seite verhindern
+['gesturestart','gesturechange'].forEach(t=>document.addEventListener(t,ev=>ev.preventDefault(),{passive:false}));
+let letzterTipp=0; document.addEventListener('touchend',ev=>{const n=Date.now(); if(n-letzterTipp<350&&!karte.contains(ev.target)) ev.preventDefault(); letzterTipp=n},{passive:false});
+addEventListener('scroll',()=>{if(scrollX||scrollY)scrollTo(0,0)});
 // Stand merken (Adresszeile)
 let speichT;
 function speichern(){clearTimeout(speichT);speichT=setTimeout(()=>{try{history.replaceState(null,'','#'+L[idx].blatt+'/'+Math.round(cx)+'/'+Math.round(cy)+'/'+(s*1000).toFixed(1))}catch(e){}},300)}
