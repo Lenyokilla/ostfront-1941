@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Barbarossa 1941 – Lagekarte</title>
+<meta name="claude:search" content="Interaktive Lagekarte zum Unternehmen Barbarossa am 22. Juni 1941 abends, nach dem Atlas des deutschen Generalstabs. Zeigt deutsche, rumänische und sowjetische Divisionen, Korps und Armeen als Truppensymbole auf einer zoombaren Karte Osteuropas mit Frontlinie und Vorstoßpfeilen. Wirkt wie eine historische Lagekarte im Stil einer Geschichtsdoku.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@400;600;700&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE sachlich, dokumentarisch – Lagekarte, kein Pathos
+   IDEA die Generalstabs-Lagekarte als zoombare Arbeitskarte: Front, Pfeile, Truppensymbole
+   PICTURE die Karte füllt die erste Bildschirmhöhe, Datum als Kopf, Legende und Filter darunter
+   COLOUR graugrünes Land, kühles Meer, Deutsche stahlblau, Sowjets rot, Verbündete oliv
+   TYPE Archivo Narrow für Beschriftung und Titel, Archivo für Text; LAYOUT Kopf, Karte, Filter, Infos */
+:root{color-scheme:light dark;--bg:light-dark(#f3f3ee,#131619);--ink:light-dark(#1d201e,#e6e8e3);--mute:light-dark(#5c635d,#99a19a);--sea:light-dark(#b9cbd2,#1b2a32);--land:light-dark(#e7e4d6,#2b302b);--coast:light-dark(#9fa592,#4a524a);--river:light-dark(#7d9fb0,#3f6474);--de:#3d5f86;--su:#b3261e;--ax:#6f7d2a;--card:light-dark(#fff,#1b1f23);--line:light-dark(#d9dbd1,#2f363a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.nar{font-family:"Archivo Narrow",Archivo,sans-serif}
+.band{padding:clamp(16px,2.5vw,32px) max(3vw,12px)}
+.wrap{max-width:1400px;margin:0 auto}
+button{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 20px}
+header h1{font-size:clamp(28px,4.4vw,46px);line-height:1.05;margin:0;text-wrap:balance}
+header p{margin:0;color:var(--mute);font-size:15px;max-width:70ch}
+.daynav{display:flex;gap:6px;align-items:center;margin-bottom:4px}.daynav button,.daynav select{min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:8px;font:700 18px "Archivo Narrow",sans-serif;color:var(--su);padding:0 12px}.daynav select{min-width:0;max-width:100%}
+</style>
+<header class="band wrap" style="padding-bottom:10px">
+<div style="flex:1 1 420px">
+<div class="daynav"><button id="prev" aria-label="Vorherige Lage">◀</button><select id="daysel" aria-label="Lage wählen"></select><button id="next" aria-label="Nächste Lage">▶</button></div>
+<h1>Unternehmen Barbarossa</h1>
+</div>
+<p style="flex:1 1 320px">Divisionen, Korps und Armeen nach der Lagekarte des deutschen Generalstabs. Ziehen und zoomen: erst Armeen, dann Korps und Divisionen, bei starker Vergrößerung mit Nummern. Antippen zeigt Details. ◀ ▶ spielt den Übergang zur vorigen oder nächsten Woche ab.</p>
+</header>
+
+<style>
+.mapbox{position:relative;height:min(82vh,900px);min-height:440px;background:var(--sea);border-block:1px solid var(--line);overflow:hidden;touch-action:none}
+.mapbox svg{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+.land{fill:var(--land);stroke:var(--coast);stroke-width:.6;fill-rule:evenodd;vector-effect:non-scaling-stroke}
+.lake{fill:var(--sea);stroke:var(--coast);stroke-width:.4;vector-effect:non-scaling-stroke}
+.river{fill:none;stroke:var(--river);stroke-width:.9;stroke-linejoin:round;opacity:.85;vector-effect:non-scaling-stroke}
+.border{fill:none;stroke:light-dark(#6c6455,#8d8574);stroke-width:1.2;stroke-dasharray:7 3 1.5 3;vector-effect:non-scaling-stroke}
+.front{fill:none;stroke:var(--de);stroke-width:4;stroke-linejoin:round;stroke-linecap:round;opacity:.55}
+.arrow{fill:none;stroke:var(--de);stroke-width:3;stroke-linecap:round}
+.city circle{fill:var(--ink)}
+.city text{font:600 11px Archivo,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--land);stroke-width:3px;stroke-linejoin:round}
+.u{cursor:pointer}
+.u .bx{stroke:#fff;stroke-width:1}
+.u text{font:700 10.5px "Archivo Narrow",sans-serif;paint-order:stroke;stroke:var(--land);stroke-width:3px;stroke-linejoin:round}
+.u.sel .bx{stroke:var(--ink);stroke-width:2}
+.k text{font:italic 700 12px "Archivo Narrow",sans-serif;paint-order:stroke;stroke:var(--land);stroke-width:3px;stroke-linejoin:round}
+.hq text{font:700 13px "Archivo Narrow",sans-serif;paint-order:stroke;stroke:var(--land);stroke-width:3.5px;stroke-linejoin:round}
+.zoombar{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+.zoombar button{width:44px;height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);font-size:20px;cursor:pointer}
+.info{position:absolute;left:10px;bottom:10px;max-width:min(340px,calc(100% - 20px));background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:14px;line-height:1.4;box-shadow:0 4px 18px rgb(0 0 0/.12)}
+.info b{font-family:"Archivo Narrow",sans-serif;font-size:18px;display:block}
+.info[hidden],.hint[hidden]{display:none}
+.hint{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);border-radius:20px;padding:6px 14px;font-size:14px;white-space:nowrap;pointer-events:none}
+.src{position:absolute;right:10px;bottom:8px;font-size:12px;color:var(--mute);background:color-mix(in srgb,var(--card) 80%,transparent);padding:2px 8px;border-radius:6px}
+@media(max-width:600px){.src{display:none}.mapbox{height:72vh}.hint{left:10px;transform:none;white-space:normal;max-width:calc(100% - 80px)}}
+</style>
+<div class="mapbox" id="box">
+<svg id="map" aria-label="Lagekarte Osteuropa am 22. Juni 1941"></svg>
+<div class="zoombar"><button id="zin" aria-label="Hineinzoomen">+</button><button id="zout" aria-label="Herauszoomen">−</button><button id="zreset" aria-label="Ansicht zurücksetzen" style="font-size:15px">⟲</button></div>
+<div class="info" id="info" hidden></div>
+<div class="hint" id="hint">Hineinzoomen zeigt Korps und Divisionen</div>
+<div class="src">Quelle: Library of Congress, Geography and Map Division</div>
+</div>
+
+<style>
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px 28px;align-items:start}
+.ctl h2{font-size:20px;margin:0 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--card);cursor:pointer;display:inline-flex;align-items:center;gap:8px;font-size:15px}
+.chip[aria-pressed=false]{opacity:.45}
+.chip:focus-visible,.zoombar button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.sw{width:14px;height:14px;border-radius:3px;display:inline-block}
+.leg{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:14px}
+.leg svg{width:34px;height:20px}
+.note{font-size:14px;color:var(--mute);max-width:75ch}
+.note p{margin:0 0 8px}
+.count{font-variant-numeric:tabular-nums;color:var(--mute);font-size:14px;margin-top:8px}
+</style>
+<section class="band wrap">
+<div class="ctl">
+<div>
+<h2>Anzeigen</h2>
+<div class="chips" id="sides">
+<button class="chip" data-f="de" aria-pressed="true"><span class="sw" style="background:var(--de)"></span>Deutsche</button>
+<button class="chip" data-f="ax" aria-pressed="true"><span class="sw" style="background:var(--ax)"></span>Rumänen/Ungarn</button>
+<button class="chip" data-f="su" aria-pressed="true"><span class="sw" style="background:var(--su)"></span>Sowjets (dt. Feindlage)</button>
+</div>
+<div class="chips" id="layers" style="margin-top:8px">
+<button class="chip" data-l="div" aria-pressed="true">Divisionen/Brigaden</button>
+<button class="chip" data-l="korps" aria-pressed="true">Korps</button>
+<button class="chip" data-l="hq" aria-pressed="true">Armeen/Stäbe</button>
+<button class="chip" data-l="front" aria-pressed="true">Front &amp; Vorstöße</button>
+</div>
+<div class="count" id="count"></div>
+</div>
+<div>
+<h2>Legende</h2>
+<div class="leg" id="legend"></div>
+</div>
+<div class="note">
+<h2 style="color:var(--ink)">Zur Quelle</h2>
+<p>Grundlage sind die Blätter „Lage am … abds.“ aus dem Atlas <i>Der Feldzug gegen Sowjet-Russland, Band I</i> (Generalstab des Heeres, 1942), digitalisiert von der Library of Congress. Die Positionen sind von Hand aus dem Scan abgelesen und auf etwa 5–15 km genau verortet.</p>
+<p>Die roten Verbände zeigen, was der deutsche Generalstab über die Rote Armee zu wissen glaubte, nicht deren tatsächliche Aufstellung. „?“ heißt: Division vermutet, Nummer unbekannt. Die gestrichelte Linie ist die deutsch-sowjetische Grenze vor dem Angriff.</p>
+</div>
+</div>
+</section>
+
+<script src="d3.min.js"></script>
+<script src="daten/basis.js"></script>
+<script src="daten/lagen.js"></script>
+<script>
+{
+const BORDER=[[21.1,55.9],[22.8,54.4],[22.6,53.9],[22.0,53.4],[21.9,53.0],[22.0,52.8],[23.0,52.4],[23.65,52.1],[23.55,51.55],[23.9,50.8],[24.3,50.5],[23.2,50.1],[22.77,49.78],[22.6,49.1],[23.4,48.6],[24.6,47.95],[25.5,47.8],[26.6,48.25],[27.3,47.5],[28.1,46.7],[28.2,45.5],[29.6,45.2]];
+const CITIES=[["Leningrad",30.32,59.94],["Reval",24.75,59.44],["Riga",24.1,56.95],["Dünaburg",26.53,55.87],["Kowno",23.9,54.9],["Wilna",25.28,54.69],["Königsberg",20.51,54.71],["Minsk",27.56,53.9],["Grodno",23.83,53.68],["Bialystok",23.16,53.13],["Brest",23.69,52.1],["Warschau",21.01,52.23],["Lublin",22.57,51.25],["Krakau",19.94,50.06],["Lemberg",24.03,49.84],["Kiew",30.52,50.45],["Shitomir",28.66,50.25],["Czernowitz",25.94,48.29],["Kischinew",28.86,47.0],["Odessa",30.73,46.48],["Bukarest",26.1,44.43],["Jassy",27.59,47.16],["Smolensk",32.05,54.78],["Pskow",28.33,57.82],["Bobruisk",29.22,53.14]];
+const COL={de:"var(--de)",su:"var(--su)",ax:"var(--ax)"};
+const SIDE={de:"Deutsch",su:"Sowjetisch (laut deutscher Feindlage)",ax:"Rumänisch/Ungarisch"};
+const KIND={inf:"Infanteriedivision",mot:"Motorisierte Division",pz:"Panzerdivision",pzbr:"Panzerbrigade",kav:"Kavalleriedivision/-brigade",geb:"Gebirgsdivision/-brigade",sich:"Sicherungsdivision",lei:"Leichte Division",korps:"Korps",armee:"Armee (Stab)",pzgr:"Panzergruppe (Stab)",hgr:"Heeresgruppe (Stab)",front:"Front-Stab (Heeresgruppe)"};
+const DIV=new Set(["inf","mot","pz","pzbr","kav","geb","sich","lei"]),HQ=new Set(["armee","pzgr","hgr","front"]);
+const layerOf=k=>DIV.has(k)?"div":k==="korps"?"korps":"hq";
+
+// Truppensymbol im Kasten 18x12, Mitte 0/0
+function sym(k){const W=18,H=12,x=-9,y=-6;let s=`<rect class="bx" x="${x}" y="${y}" width="${W}" height="${H}" rx="1.5"/>`;const L=(a)=>`<path d="${a}" stroke="#fff" stroke-width="1.3" fill="none"/>`;
+ if(k==="inf"||k==="lei"||k==="sich")s+=L(`M${x} ${y}L${x+W} ${y+H}M${x+W} ${y}L${x} ${y+H}`);
+ if(k==="mot")s+=L(`M${x} ${y}L${x+W} ${y+H}M${x+W} ${y}L${x} ${y+H}`)+`<path d="M${x+3} ${y+H+2.5}h12" stroke="currentColor" stroke-width="2.4" stroke-dasharray="2 2"/>`;
+ if(k==="pz"||k==="pzbr")s+=`<ellipse cx="0" cy="0" rx="6" ry="3.2" stroke="#fff" stroke-width="1.3" fill="none"/>`;
+ if(k==="kav")s+=L(`M${x} ${y+H}L${x+W} ${y}`);
+ if(k==="geb")s+=L(`M${x} ${y}L${x+W} ${y+H}M${x+W} ${y}L${x} ${y+H}`)+`<path d="M-4 6L0 1.5L4 6Z" fill="#fff"/>`;
+ if(k==="sich")s+=`<text x="0" y="-8" text-anchor="middle" style="font-size:8px;stroke-width:2px">S</text>`;
+ if(k==="pzbr")s+=`<path d="M0 -9v3" stroke="currentColor" stroke-width="1.5"/>`;
+ return s}
+function flag(){return `<path d="M0 6V-12" stroke="currentColor" stroke-width="1.6"/><path class="bx" d="M0 -12h13v8H0Z"/>`}
+
+const svg=d3.select("#map"),box=document.getElementById("box"),hint=document.getElementById("hint");
+const root=svg.append("g"),gBase=root.append("g"),gFront=svg.append("g"),gCity=svg.append("g"),gU=svg.append("g");
+let proj,path,T=d3.zoomIdentity,data=null,base={};
+const show={de:true,su:true,ax:true,div:true,korps:true,hq:true,front:true};
+const ext={type:"MultiPoint",coordinates:[[20,45],[31.5,45],[20,59.6],[31.5,59.6],[25.5,59.9],[25.5,44.6]]};
+
+function project(){const W=box.clientWidth,H=box.clientHeight;
+ proj=d3.geoConicConformal().parallels([46,58]).rotate([-25.5,0]).fitExtent([[10,10],[W-10,H-10]],ext);
+ path=d3.geoPath(proj);svg.attr("viewBox",`0 0 ${W} ${H}`)}
+function ringPath(rings){let d="";for(const r of rings){d+="M"+r.map(p=>{const q=proj(p);return q[0].toFixed(1)+","+q[1].toFixed(1)}).join("L")+"Z"}return d}
+function drawBase(){if(!proj)return;let h="";
+ if(base.land){let d="";for(const poly of base.land.coordinates)d+=ringPath(poly);h+=`<path class="land" d="${d}"/>`}
+ if(base.lakes){let d="";for(const poly of base.lakes)d+=ringPath(poly);h+=`<path class="lake" d="${d}"/>`}
+ if(base.rivers){h+=`<path class="river" d="${base.rivers.map(l=>"M"+l.map(p=>proj(p).map(v=>v.toFixed(1)).join(",")).join("L")).join("")}"/>`}
+ h+=`<path class="border" d="M${BORDER.map(p=>proj(p).map(v=>v.toFixed(1)).join(",")).join("L")}"/>`;
+ gBase.html(h)}
+const P=c=>T.apply(proj(c));
+function draw(){if(!proj)return;root.attr("transform",T);
+ const k=T.k,big=k>=2.4,divOn=k>=1.4,korpsOn=k>=1.15;
+ hint.hidden=divOn||!show.div;
+ // Städte
+ gCity.html(CITIES.map(c=>{const [x,y]=P([c[1],c[2]]);return `<g class="city"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.4"/><text x="${(x+5).toFixed(1)}" y="${(y+12).toFixed(1)}">${c[0]}</text></g>`}).join(""));
+ if(!data){gU.html("");gFront.html("");return}
+ // Front und Pfeile
+ let f="";if(show.front&&show.de){for(const k2 in data.front)f+=`<path class="front"${data.fo?` style="opacity:${(.55*data.fo[k2]).toFixed(3)}"`:""} d="M${data.front[k2].map(c=>P(c).map(v=>v.toFixed(1)).join(",")).join("L")}"/>`;
+  for(const [ai,a] of data.arrows.entries()){const [p,q]=[P(a[0]),P(a[1])];const ang=Math.atan2(q[1]-p[1],q[0]-p[0]);const h=9;
+   if(data.ao)f+=`<g opacity="${data.ao[ai].toFixed(3)}">`;
+   f+=`<path class="arrow" d="M${p[0].toFixed(1)},${p[1].toFixed(1)}L${q[0].toFixed(1)},${q[1].toFixed(1)}"/><path d="M${q[0]+Math.cos(ang)*4},${q[1]+Math.sin(ang)*4}L${q[0]-Math.cos(ang-0.5)*h},${q[1]-Math.sin(ang-0.5)*h}L${q[0]-Math.cos(ang+0.5)*h},${q[1]-Math.sin(ang+0.5)*h}Z" fill="var(--de)"/>`;if(data.ao)f+=`</g>`}}
+ gFront.html(f);
+ // Einheiten
+ const vis=data.units.filter(u=>show[u.s]&&show[layerOf(u.k)]&&(DIV.has(u.k)?divOn:u.k==="korps"?korpsOn:true));
+ if(!anim)document.getElementById("count").textContent=`${vis.filter(u=>DIV.has(u.k)).length} Divisionen/Brigaden, ${vis.filter(u=>u.k==="korps").length} Korps, ${vis.filter(u=>HQ.has(u.k)).length} Stäbe sichtbar`;
+ gU.html(vis.map(u=>{const [x,y]=P(u.c);const c=COL[u.s];const i=data.units.indexOf(u);const sel=i===selected?" sel":"";const op=u.o!=null?` opacity="${u.o.toFixed(3)}"`:"";
+  if(u.k==="korps")return `<g class="u k${sel}" data-i="${i}"${op} transform="translate(${x.toFixed(1)},${y.toFixed(1)})"><text text-anchor="middle" dy="4" fill="${c}">${u.n.replace(/\s*\(mot\)/,"")}</text></g>`;
+  if(HQ.has(u.k))return `<g class="u hq${sel}" data-i="${i}"${op} transform="translate(${x.toFixed(1)},${y.toFixed(1)})" style="color:${c}" fill="${c}">${flag()}<text x="16" y="-4" fill="${c}">${u.n}</text></g>`;
+  const lab=big?`<text x="11" y="4" fill="${c}">${u.n}</text>`:"";
+  return `<g class="u${sel}" data-i="${i}"${op} transform="translate(${x.toFixed(1)},${y.toFixed(1)})" style="color:${c}" fill="${c}">${sym(u.k)}${lab}</g>`}).join(""))}
+let selected=-1;
+const info=document.getElementById("info");
+gU.on("click",e=>{const g=e.target.closest(".u");if(!g||anim)return;e.stopPropagation();selected=+g.dataset.i;const u=data.units[selected];
+ info.hidden=false;info.innerHTML="";const b=document.createElement("b");b.textContent=u.n;b.style.color=COL[u.s];info.append(b);
+ const p=document.createElement("div");p.textContent=`${KIND[u.k]||u.k} · ${SIDE[u.s]}`;info.append(p);
+ if(u.n.includes("?")||u.n.includes("geschätzt")){const q=document.createElement("div");q.style.color="var(--mute)";q.textContent="Auf dem Original nur als vermutete Division ohne bekannte Nummer eingetragen.";info.append(q)}
+ const c=document.createElement("div");c.style.color="var(--mute)";c.style.fontSize="13px";c.textContent=`etwa ${u.c[1].toFixed(2)}° N, ${u.c[0].toFixed(2)}° O`;info.append(c);draw()});
+svg.on("click",()=>{if(selected>=0){selected=-1;info.hidden=true;draw()}});
+
+const zoom=d3.zoom().scaleExtent([0.8,9]).on("zoom",e=>{T=e.transform;draw()});
+svg.call(zoom).on("dblclick.zoom",null);
+document.getElementById("zin").onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,1.6);
+document.getElementById("zout").onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,1/1.6);
+document.getElementById("zreset").onclick=()=>svg.transition().duration(300).call(zoom.transform,d3.zoomIdentity);
+
+for(const b of document.querySelectorAll("#sides .chip,#layers .chip"))b.addEventListener("click",()=>{const key=b.dataset.f||b.dataset.l;show[key]=!show[key];b.setAttribute("aria-pressed",show[key]);draw()});
+
+// Legende
+const legItems=[["inf","Infanteriedivision"],["mot","Motorisierte Division"],["pz","Panzerdivision"],["pzbr","Panzerbrigade (sowj.)"],["kav","Kavallerie"],["geb","Gebirgsdivision/-brigade"],["sich","Sicherungsdivision"]];
+document.getElementById("legend").innerHTML=legItems.map(([k,t])=>`<svg viewBox="-17 -11 34 22" style="color:var(--de)" fill="var(--de)">${sym(k)}</svg><span>${t}</span>`).join("")+
+ `<svg viewBox="-4 -14 34 22" style="color:var(--de)" fill="var(--de)">${flag()}</svg><span>Stab (Heeresgruppe, Armee, Panzergruppe)</span>`+
+ `<svg viewBox="0 0 34 20"><text x="17" y="15" text-anchor="middle" style="font:italic 700 13px 'Archivo Narrow'" fill="var(--de)">XII</text></svg><span>Korps</span>`+
+ `<svg viewBox="0 0 34 20"><path d="M2 10H32" stroke="var(--de)" stroke-width="4" opacity=".55" stroke-linecap="round"/></svg><span>Deutsche Front am Abend</span>`+
+ `<svg viewBox="0 0 34 20"><path d="M2 10H24" stroke="var(--de)" stroke-width="3"/><path d="M32 10L22 5V15Z" fill="var(--de)"/></svg><span>Stoßrichtung (wie auf dem Original)</span>`+
+ `<svg viewBox="0 0 34 20"><path d="M2 10H32" class="border"/></svg><span>Grenze vor dem 22. Juni</span>`;
+
+function layout(){project();drawBase();draw()}
+const ro=new ResizeObserver(layout);ro.observe(box);
+base=window.BASIS||{};
+const LAGEN=window.LAGEN||[];const sel=document.getElementById("daysel");
+sel.innerHTML=LAGEN.map((l,i)=>`<option value="${i}"></option>`).join("");LAGEN.forEach((l,i)=>sel.options[i].textContent=l.title);
+// Übergang zwischen zwei Lagen: Verbände über Seite + Art + Bezeichnung zuordnen und Positionen interpolieren
+const DAUER=2600,stillMotion=matchMedia("(prefers-reduced-motion: reduce)").matches;
+let anim=null,curIdx=-1;
+const kern=n=>n.replace(/\(.*?\)/g,"").replace(/\b(Tle|Teile|Masse|Reste|Rest)\b\.?/gi,"").replace(/\?/g,"").replace(/[\s.]/g,"").toLowerCase();
+function paare(A,B){
+ const key=u=>{const c=kern(u.n);return /[0-9a-zäöü]/.test(c)?u.s+"|"+u.k+"|"+c:null};
+ const ga=new Map();A.units.forEach(u=>{const k=key(u);if(k){if(!ga.has(k))ga.set(k,[]);ga.get(k).push(u)}});
+ const gb=new Map();B.units.forEach(u=>{const k=key(u);if(k){if(!gb.has(k))gb.set(k,[]);gb.get(k).push(u)}});
+ const pairs=[],usedA=new Set(),usedB=new Set();
+ for(const [k,bs] of gb){const as=ga.get(k);if(!as)continue;
+  const cand=[];for(const a of as)for(const b of bs){const dx=(a.c[0]-b.c[0])*Math.cos(b.c[1]*Math.PI/180),dy=a.c[1]-b.c[1];cand.push([dx*dx+dy*dy,a,b])}
+  cand.sort((x,y)=>x[0]-y[0]);
+  for(const [d,a,b] of cand){if(d>36||usedA.has(a)||usedB.has(b))continue;usedA.add(a);usedB.add(b);pairs.push([a,b])}}
+ return {pairs,weg:A.units.filter(u=>!usedA.has(u)),neu:B.units.filter(u=>!usedB.has(u))}}
+function bild(A,B,m,t){
+ const L=(a,b)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+ const units=m.pairs.map(([a,b])=>({...b,c:L(a.c,b.c)}));
+ for(const u of m.weg)units.push({...u,o:1-t});
+ for(const u of m.neu)units.push({...u,o:t});
+ const front={},fo={};for(const k in A.front){front["a:"+k]=A.front[k];fo["a:"+k]=1-t}for(const k in B.front){front["b:"+k]=B.front[k];fo["b:"+k]=t}
+ return {...B,units,front,fo,arrows:[...A.arrows,...B.arrows],ao:[...A.arrows.map(()=>1-t),...B.arrows.map(()=>t)]}}
+function uebergang(A,B){
+ if(anim)anim.timer.stop();
+ const m=paare(A,B),ease=d3.easeCubicInOut;
+ const cnt=document.getElementById("count");
+ anim={timer:d3.timer(el=>{const t=Math.min(1,el/DAUER);data=bild(A,B,m,ease(t));draw();
+  cnt.textContent=`Übergang ${A.title.replace("Lage am ","")} → ${B.title.replace("Lage am ","")}: ${m.pairs.length} Verbände zugeordnet, ${m.weg.length} verschwinden, ${m.neu.length} kommen hinzu`;
+  if(t>=1)fertig()})};
+ const fertig=()=>{if(!anim||anim.B!==B)return;anim.timer.stop();clearTimeout(anim.to);anim=null;data=B;draw()};
+ anim.B=B;anim.to=setTimeout(fertig,DAUER+400)}
+function loadDay(i){if(!LAGEN.length){document.getElementById("count").textContent="Noch keine Lagen vorhanden.";return}
+ i=Math.max(0,Math.min(LAGEN.length-1,i));sel.value=i;const d=LAGEN[i].date;
+ const von=curIdx>=0&&Math.abs(curIdx-i)===1&&curIdx!==i?window.LAGE_DATEN&&window.LAGE_DATEN[LAGEN[curIdx].date]:null;
+ const done=()=>{const B=window.LAGE_DATEN[d];if(anim){anim.timer.stop();clearTimeout(anim.to);anim=null}selected=-1;info.hidden=true;curIdx=i;
+  if(von&&!stillMotion)uebergang(von,B);else{if(anim){anim.timer.stop();anim=null}data=B;draw()}};
+ if(window.LAGE_DATEN&&window.LAGE_DATEN[d])return done();
+ const sc=document.createElement("script");sc.src=`daten/lage_${d}.js`;sc.onload=done;sc.onerror=()=>{document.getElementById("count").textContent="Lage "+d+" fehlt – umrechnen.py laufen lassen."};document.body.append(sc)}
+sel.addEventListener("change",()=>loadDay(+sel.value));
+document.getElementById("prev").onclick=()=>loadDay(+sel.value-1);
+document.getElementById("next").onclick=()=>loadDay(+sel.value+1);
+loadDay(0);
+layout();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Barbarossa 1941 – Originalkarten</title>
+<style>
+:root{--bg:#1a1c1e;--ink:#ece9e1;--mute:#a7a59d;--acc:#d9b45a;--card:rgba(24,26,28,.88);--line:rgba(255,255,255,.14)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#d9d6cc;color:var(--ink);font:15px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-user-select:none;user-select:none}
+#karte{position:fixed;inset:0;overflow:hidden;cursor:grab;touch-action:none;background:#d9d6cc}
+#karte.zieht{cursor:grabbing}
+.ebene{position:absolute;inset:0;transition:opacity .3s ease}
+.ebene img{position:absolute;left:0;top:0;display:block;pointer-events:none;max-width:none}
+header{position:fixed;left:12px;top:12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px 9px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);max-width:calc(100vw - 24px)}
+#datum{font-size:26px;font-weight:700;letter-spacing:.01em;line-height:1.1}
+#titel{color:var(--mute);font-size:13px;margin-top:2px}
+.leiste{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);max-width:calc(100vw - 24px)}
+button{font:inherit;color:var(--ink);background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:8px;height:36px;min-width:36px;padding:0 10px;cursor:pointer}
+button:hover{background:rgba(255,255,255,.15)}
+button:disabled{opacity:.35;cursor:default}
+#tage{display:flex;gap:3px;overflow-x:auto;scrollbar-width:none;max-width:min(70vw,760px)}
+#tage::-webkit-scrollbar{display:none}
+#tage button{height:36px;min-width:0;padding:0 7px;font-size:12px;line-height:1.05;white-space:nowrap}
+#tage button.an{background:var(--acc);color:#1a1a1a;border-color:var(--acc);font-weight:700}
+.zoom{position:fixed;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}
+.zoom button{background:var(--card);width:40px;height:40px;font-size:20px;padding:0}
+#hilfe{position:fixed;right:64px;top:12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:13px;color:var(--mute);max-width:300px;display:none}
+#hilfe.offen{display:block}
+#hilfe b{color:var(--ink);font-weight:600}
+#lade{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--card);border-radius:20px;padding:4px 12px;font-size:12px;color:var(--mute);opacity:0;transition:opacity .2s}
+#lade.an{opacity:1}
+#fehler{position:fixed;inset:0;display:none;align-items:center;justify-content:center;color:#222;font-size:16px;padding:30px;text-align:center}
+@media (max-width:640px){#datum{font-size:20px}#tage{max-width:52vw}}
+</style>
+</head>
+<body>
+<div id="karte"></div>
+<header><div id="datum">–</div><div id="titel"></div></header>
+<div id="lade">lädt …</div>
+<div class="zoom">
+  <button id="plus" title="Vergrößern (+)">+</button>
+  <button id="minus" title="Verkleinern (−)">−</button>
+  <button id="ganz" title="Ganzes Blatt (0)">⤢</button>
+  <button id="info" title="Bedienung">?</button>
+</div>
+<div id="hilfe">
+  <b>Blättern:</b> Pfeiltasten ← → oder Knöpfe unten. Ausschnitt und Zoom bleiben dabei stehen.<br>
+  <b>Zoomen:</b> Mausrad, Zwei-Finger-Geste oder + / −. <b>0</b> zeigt das ganze Blatt.<br>
+  <b>Verschieben:</b> ziehen.<br>
+  <b>Vergleichen:</b> Leertaste gedrückt halten zeigt den Vortag.<br>
+  Die Blätter sind auf Blatt 5 (22.6.) ausgerichtet, Abweichung meist unter 5 Bildpunkten.
+</div>
+<div class="leiste">
+  <button id="zurueck" title="Vortag (←)">◀</button>
+  <div id="tage"></div>
+  <button id="vor" title="Nächster Tag (→)">▶</button>
+</div>
+<div id="fehler">Keine Kacheln gefunden. Die Datei blaetter.js muss neben dieser Seite liegen.</div>
+<script src="blaetter.js"></script>
+<script>
+(function(){
+'use strict';
+if(!window.ORIGINALE){document.getElementById('fehler').style.display='flex';return}
+const O=window.ORIGINALE, W=O.breite, H=O.hoehe, TS=O.kachel, MAXZ=O.ebenen;
+const L=O.blaetter;
+const karte=document.getElementById('karte');
+let idx=0, cx=W/2, cy=H*0.6, s=0; // s = Bildschirmpixel je Originalpixel
+let vergleich=false;
+const ebenen=new Map(); // blatt -> {el, imgs:Map}
+
+function minS(){return Math.min(karte.clientWidth/W, karte.clientHeight/H)*0.95}
+function maxS(){return 4/(window.devicePixelRatio||1)}
+function klemm(){
+  s=Math.max(minS(),Math.min(maxS(),s));
+  const vw=karte.clientWidth/s/2, vh=karte.clientHeight/s/2;
+  cx=W<vw*2?W/2:Math.max(vw*0.2,Math.min(W-vw*0.2,cx));
+  cy=H<vh*2?H/2:Math.max(vh*0.2,Math.min(H-vh*0.2,cy));
+}
+function ebene(b){
+  let e=ebenen.get(b);
+  if(!e){
+    const el=document.createElement('div'); el.className='ebene'; el.style.opacity=0;
+    karte.appendChild(el); const eb=L.find(x=>x.blatt===b)||{}; e={el,imgs:new Map(),blatt:b,bw:eb.breite,bh:eb.hoehe}; ebenen.set(b,e);
+  }
+  return e;
+}
+function pfad(b,z,x,y){return 'kacheln/blatt_'+String(b).padStart(3,'0')+'/'+z+'/'+x+'_'+y+'.jpg'}
+function stufe(){ // passende Ebene: Kachelpixel je Bildschirmpixel >= 1
+  const dpr=window.devicePixelRatio||1;
+  let z=MAXZ+Math.ceil(Math.log2(Math.max(1e-6,s*dpr)));
+  return Math.max(0,Math.min(O.max_ebene??MAXZ,z));
+}
+function benoetigt(z,rand,BW,BH){
+  BW=BW||W; BH=BH||H;
+  const f=Math.pow(2,MAXZ-z), k=TS*f;
+  const vw=karte.clientWidth/s, vh=karte.clientHeight/s;
+  const x0=cx-vw/2-rand*vw, x1=cx+vw/2+rand*vw, y0=cy-vh/2-rand*vh, y1=cy+vh/2+rand*vh;
+  const out=[];
+  const nx=Math.ceil(BW/k), ny=Math.ceil(BH/k);   // Blätter können kleiner sein als die Leinwand
+  for(let ty=Math.max(0,Math.floor(y0/k));ty<=Math.min(ny-1,Math.floor(y1/k));ty++)
+    for(let tx=Math.max(0,Math.floor(x0/k));tx<=Math.min(nx-1,Math.floor(x1/k));tx++)
+      out.push([z,tx,ty,f]);
+  return out;
+}
+// Ladewarteschlange: höchstens 6 gleichzeitig, nichts wird abgebrochen, hängende Ladevorgänge nach 10 s freigegeben
+let statOk=0, statFehler=0, letzterFehler='';
+const cache=new Map(), unterwegs=new Map(), fehlgeschlagen=new Map();
+let schlange=[], laufend=0; const MAXL=6;
+function offenZahl(){return schlange.length+laufend}
+function anfordern(src,prio){
+  if(cache.has(src)||unterwegs.has(src)) return;
+  const f=fehlgeschlagen.get(src); if(f&&Date.now()-f<15000) return;
+  schlange.push({src,prio});
+}
+function pumpe(){
+  schlange.sort((a,b)=>a.prio-b.prio);
+  while(laufend<MAXL&&schlange.length){const j=schlange.shift(); if(cache.has(j.src)||unterwegs.has(j.src)) continue; starte(j.src)}
+  zeigeLade();
+}
+function starte(src){
+  const im=new Image(); let fertig=false; laufend++; unterwegs.set(src,im);
+  const ende=ok=>{ if(fertig) return; fertig=true; clearTimeout(to); laufend--; unterwegs.delete(src);
+    if(ok){cache.set(src,im);statOk++;aufraeumen();render()} else {statFehler++;letzterFehler=src;fehlgeschlagen.set(src,Date.now())}
+    pumpe(); };
+  const to=setTimeout(()=>ende(false),10000);
+  im.onload=()=>ende(true); im.onerror=()=>ende(false);
+  im.src=src;
+}
+function aufraeumen(){ if(cache.size<900) return; for(const [k,im] of cache){ if(cache.size<700) break; if(!im.isConnected) cache.delete(k) } }
+function zeichneEbene(e,prio){
+  const zf=stufe(), zg=Math.max(0,zf-2);
+  const BW=e.bw||W, BH=e.bh||H;
+  const liste=benoetigt(0,0,BW,BH).concat(zg!==0?benoetigt(zg,0.1,BW,BH):[], zf!==0&&zf!==zg?benoetigt(zf,prio===0?0.15:0,BW,BH):[]);
+  const brauch=new Set();
+  const ox=karte.clientWidth/2-cx*s, oy=karte.clientHeight/2-cy*s;
+  for(const [z,tx,ty,f] of liste){
+    const src=pfad(e.blatt,z,tx,ty); brauch.add(src);
+    const im=cache.get(src);
+    if(!im){ anfordern(src, prio+(z===0?0:z===zg?1:2)); continue }
+    if(!e.imgs.has(src)){ im.style.zIndex=z; e.el.appendChild(im); e.imgs.set(src,im) }
+    const k=TS*f, x0=Math.round(ox+tx*k*s), y0=Math.round(oy+ty*k*s);
+    const x1=Math.round(ox+Math.min(BW,(tx+1)*k)*s), y1=Math.round(oy+Math.min(BH,(ty+1)*k)*s);
+    im.style.transform='translate('+x0+'px,'+y0+'px)';
+    im.style.width=(x1-x0+1)+'px'; im.style.height=(y1-y0+1)+'px';
+  }
+  for(const [src,im] of e.imgs){ if(!brauch.has(src)){ im.remove(); e.imgs.delete(src)} }
+}
+let ladeT;
+function zeigeLade(){clearTimeout(ladeT);ladeT=setTimeout(()=>{const l=document.getElementById('lade');const offen=offenZahl();l.classList.toggle('an',offen>0||statFehler>0);l.textContent=(offen>0?'lädt … ('+offen+' offen, '+statOk+' fertig)':'')+(statFehler?' · '+statFehler+' Fehler, z. B. '+letzterFehler:'')},offenZahl()>0?250:0)}
+window.addEventListener('error',ev=>{const l=document.getElementById('lade');if(ev.message){l.classList.add('an');l.textContent='Fehler: '+ev.message+' (Zeile '+ev.lineno+')'}});
+let rAF=0;
+function render(){ if(rAF) return; rAF=requestAnimationFrame(()=>{rAF=0; jetzt()}) }
+function jetzt(){
+  klemm();
+  schlange=[];
+  const aktiv=aktivBlatt();
+  const nach=L[Math.min(L.length-1,idx+1)].blatt, vor=L[Math.max(0,idx-1)].blatt;
+  const vorrat=new Map([[aktiv,0]]);
+  if(alt!==null&&!vorrat.has(alt)) vorrat.set(alt,30);
+  if(!vorrat.has(nach)) vorrat.set(nach,10);
+  if(!vorrat.has(vor)) vorrat.set(vor,20);
+  for(const [b,e] of ebenen){ if(!vorrat.has(b)){e.el.remove();ebenen.delete(b)} }
+  for(const [b,prio] of vorrat){
+    const e=ebene(b); zeichneEbene(e,prio);
+    e.el.style.zIndex=b===aktiv?3:(b===alt?2:1);
+    e.el.style.opacity=(b===aktiv||b===alt)?1:0;
+  }
+  pumpe();
+  speichern();
+}
+let alt=null;
+function aktivBlatt(){return L[vergleich&&idx>0?idx-1:idx].blatt}
+function wechsle(i){
+  i=Math.max(0,Math.min(L.length-1,i)); if(i===idx) return;
+  alt=aktivBlatt(); idx=i; kopf(); jetzt();
+}
+const MON=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+function datumText(d){const [y,m,t]=d.split('-').map(Number);return t+'. '+MON[m-1]+' '+y}
+function kopf(){
+  const b=L[vergleich&&idx>0?idx-1:idx];
+  document.getElementById('datum').textContent=datumText(b.datum)+(vergleich&&idx>0?'  (Vortag)':'');
+  document.getElementById('titel').textContent='Blatt '+b.blatt+' · '+b.titel;
+  document.getElementById('zurueck').disabled=idx===0;
+  document.getElementById('vor').disabled=idx===L.length-1;
+  document.querySelectorAll('#tage button').forEach((bt,i)=>bt.classList.toggle('an',i===idx));
+  const an=document.querySelector('#tage button.an'); if(an) an.scrollIntoView({block:'nearest',inline:'center'});
+}
+// Tagesknöpfe
+const tage=document.getElementById('tage');
+L.forEach((b,i)=>{const bt=document.createElement('button');const [y,m,t]=b.datum.split('-').map(Number);bt.textContent=t+'.'+m+'.';bt.title=b.titel;bt.onclick=()=>wechsle(i);tage.appendChild(bt)});
+document.getElementById('zurueck').onclick=()=>wechsle(idx-1);
+document.getElementById('vor').onclick=()=>wechsle(idx+1);
+// Zoom
+function zoomUm(fak,px,py){
+  const r=karte.getBoundingClientRect(); if(px===undefined){px=r.width/2;py=r.height/2}
+  const wx=cx+(px-r.width/2)/s, wy=cy+(py-r.height/2)/s;
+  s*=fak; klemm();
+  cx=wx-(px-r.width/2)/s; cy=wy-(py-r.height/2)/s; render();
+}
+document.getElementById('plus').onclick=()=>zoomUm(1.6);
+document.getElementById('minus').onclick=()=>zoomUm(1/1.6);
+document.getElementById('ganz').onclick=()=>{s=minS();cx=W/2;cy=H/2;render()};
+document.getElementById('info').onclick=()=>document.getElementById('hilfe').classList.toggle('offen');
+karte.addEventListener('wheel',ev=>{
+  ev.preventDefault();
+  const r=karte.getBoundingClientRect();
+  let d=ev.deltaY*(ev.deltaMode===1?16:ev.deltaMode===2?400:1);
+  if(ev.ctrlKey) d*=4; // Trackpad-Pinch (Chrome/Firefox)
+  else if(Math.abs(ev.deltaX)>Math.abs(ev.deltaY)*0.5){
+    // Zwei-Finger-Wischen auf dem Trackpad: verschieben
+    cx+=ev.deltaX/s; cy+=ev.deltaY/s; render(); return;
+  }
+  zoomUm(Math.exp(-d*0.0022),ev.clientX-r.left,ev.clientY-r.top);
+},{passive:false});
+// Safari-Gesten
+let gs=1;
+karte.addEventListener('gesturestart',ev=>{ev.preventDefault();gs=1});
+karte.addEventListener('gesturechange',ev=>{ev.preventDefault();const r=karte.getBoundingClientRect();zoomUm(ev.scale/gs,ev.clientX-r.left,ev.clientY-r.top);gs=ev.scale});
+karte.addEventListener('gestureend',ev=>ev.preventDefault());
+// Ziehen und Pinch per Zeiger
+const zeiger=new Map(); let pinchD=0;
+karte.addEventListener('pointerdown',ev=>{karte.setPointerCapture(ev.pointerId);zeiger.set(ev.pointerId,[ev.clientX,ev.clientY]);karte.classList.add('zieht');if(zeiger.size===2){const p=[...zeiger.values()];pinchD=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])}});
+karte.addEventListener('pointermove',ev=>{
+  if(!zeiger.has(ev.pointerId)) return;
+  const [ox,oy]=zeiger.get(ev.pointerId); zeiger.set(ev.pointerId,[ev.clientX,ev.clientY]);
+  if(zeiger.size===1){cx-=(ev.clientX-ox)/s;cy-=(ev.clientY-oy)/s;render()}
+  else if(zeiger.size===2){const p=[...zeiger.values()];const d=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1]);const r=karte.getBoundingClientRect();if(pinchD)zoomUm(d/pinchD,(p[0][0]+p[1][0])/2-r.left,(p[0][1]+p[1][1])/2-r.top);pinchD=d}
+});
+function los(ev){zeiger.delete(ev.pointerId);pinchD=0;if(!zeiger.size)karte.classList.remove('zieht')}
+karte.addEventListener('pointerup',los);karte.addEventListener('pointercancel',los);
+karte.addEventListener('dblclick',ev=>{const r=karte.getBoundingClientRect();zoomUm(ev.shiftKey?1/2:2,ev.clientX-r.left,ev.clientY-r.top)});
+// Tastatur
+addEventListener('keydown',ev=>{
+  if(ev.key==='ArrowRight'||ev.key==='PageDown'){wechsle(idx+1);ev.preventDefault()}
+  else if(ev.key==='ArrowLeft'||ev.key==='PageUp'){wechsle(idx-1);ev.preventDefault()}
+  else if(ev.key==='+'||ev.key==='='){zoomUm(1.6)}
+  else if(ev.key==='-'||ev.key==='_'){zoomUm(1/1.6)}
+  else if(ev.key==='0'){document.getElementById('ganz').click()}
+  else if(ev.key===' '&&!ev.repeat&&idx>0){ev.preventDefault();alt=aktivBlatt();vergleich=true;kopf();jetzt()}
+});
+addEventListener('keyup',ev=>{if(ev.key===' '&&vergleich){alt=aktivBlatt();vergleich=false;kopf();jetzt()}});
+addEventListener('resize',render);
+// Stand merken (Adresszeile)
+let speichT;
+function speichern(){clearTimeout(speichT);speichT=setTimeout(()=>{try{history.replaceState(null,'','#'+L[idx].blatt+'/'+Math.round(cx)+'/'+Math.round(cy)+'/'+(s*1000).toFixed(1))}catch(e){}},300)}
+function laden(){
+  const m=location.hash.slice(1).split('/').map(Number);
+  const i=L.findIndex(b=>b.blatt===m[0]);
+  if(i>=0&&m.length===4&&m.every(isFinite)){idx=i;cx=m[1];cy=m[2];s=m[3]/1000}
+  else{idx=0;s=minS();cx=W/2;cy=H/2}
+}
+laden(); kopf(); jetzt();
+})();
+</script>
+</body>
+</html>
