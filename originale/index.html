@@ -217,7 +217,7 @@ karte.addEventListener('wheel',ev=>{
 // Safari-Gesten
 let gs=1;
 karte.addEventListener('gesturestart',ev=>{ev.preventDefault();gs=1});
-karte.addEventListener('gesturechange',ev=>{ev.preventDefault();const r=karte.getBoundingClientRect();zoomUm(ev.scale/gs,ev.clientX-r.left,ev.clientY-r.top);gs=ev.scale});
+karte.addEventListener('gesturechange',ev=>{ev.preventDefault();if(zeiger.size>=2)return;const r=karte.getBoundingClientRect();zoomUm(ev.scale/gs,ev.clientX-r.left,ev.clientY-r.top);gs=ev.scale});
 karte.addEventListener('gestureend',ev=>ev.preventDefault());
 // Ziehen und Pinch per Zeiger
 const zeiger=new Map(); let pinchD=0;
@@ -246,9 +246,9 @@ addEventListener('keydown',ev=>{
 });
 addEventListener('keyup',ev=>{if(ev.key===' '&&vergleich){alt=aktivBlatt();vergleich=false;kopf();jetzt()}});
 addEventListener('resize',render);
-// iOS: Seitenzoom (Doppeltipp, Pinch außerhalb der Karte) und Verrutschen der Seite verhindern
+// iOS: Seitenzoom (Pinch außerhalb der Karte) und Verrutschen der Seite verhindern
 ['gesturestart','gesturechange'].forEach(t=>document.addEventListener(t,ev=>ev.preventDefault(),{passive:false}));
-let letzterTipp=0; document.addEventListener('touchend',ev=>{const n=Date.now(); if(n-letzterTipp<350&&!karte.contains(ev.target)) ev.preventDefault(); letzterTipp=n},{passive:false});
+
 addEventListener('scroll',()=>{if(scrollX||scrollY)scrollTo(0,0)});
 // Stand merken (Adresszeile)
 let speichT;
