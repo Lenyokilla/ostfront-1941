@@ -133,12 +133,12 @@ function zeichneEbene(e,prio){
   const zf=stufe(), zg=Math.max(0,zf-2);
   const BW=e.bw||W, BH=e.bh||H;
   const liste=benoetigt(0,0,BW,BH).concat(zg!==0?benoetigt(zg,0.1,BW,BH):[], zf!==0&&zf!==zg?benoetigt(zf,prio===0?0.15:0,BW,BH):[]);
-  const brauch=new Set();
+  const brauch=new Set(); let fehlt=0;
   const ox=karte.clientWidth/2-cx*s, oy=karte.clientHeight/2-cy*s;
   for(const [z,tx,ty,f] of liste){
     const src=pfad(e.blatt,z,tx,ty); brauch.add(src);
     const im=cache.get(src);
-    if(!im){ anfordern(src, prio+(z===0?0:z===zg?1:2)); continue }
+    if(!im){ anfordern(src, prio+(z===0?0:z===zg?1:2)); if(z===0||z===zg)fehlt++; continue }
     if(!e.imgs.has(src)){ im.style.zIndex=z; e.el.appendChild(im); e.imgs.set(src,im) }
     const k=TS*f, x0=Math.round(ox+tx*k*s), y0=Math.round(oy+ty*k*s);
     const x1=Math.round(ox+Math.min(BW,(tx+1)*k)*s), y1=Math.round(oy+Math.min(BH,(ty+1)*k)*s);
@@ -146,6 +146,7 @@ function zeichneEbene(e,prio){
     im.style.width=(x1-x0+1)+'px'; im.style.height=(y1-y0+1)+'px';
   }
   for(const [src,im] of e.imgs){ if(!brauch.has(src)){ im.remove(); e.imgs.delete(src)} }
+  return fehlt;
 }
 let ladeT;
 function zeigeLade(){clearTimeout(ladeT);ladeT=setTimeout(()=>{const l=document.getElementById('lade');const offen=offenZahl();l.classList.toggle('an',offen>0||statFehler>0);l.textContent=(offen>0?'lädt … ('+offen+' offen, '+statOk+' fertig)':'')+(statFehler?' · '+statFehler+' Fehler, z. B. '+letzterFehler:'')},offenZahl()>0?250:0)}
@@ -163,18 +164,23 @@ function jetzt(){
   if(!vorrat.has(vor)) vorrat.set(vor,20);
   for(const [b,e] of ebenen){ if(!vorrat.has(b)){e.el.remove();ebenen.delete(b)} }
   for(const [b,prio] of vorrat){
-    const e=ebene(b); zeichneEbene(e,prio);
+    const e=ebene(b); const fehlt=zeichneEbene(e,prio);
     e.el.style.zIndex=b===aktiv?3:(b===alt?2:1);
-    e.el.style.opacity=(b===aktiv||b===alt)?1:0;
+    // laden-v4: neues Blatt erst einblenden, wenn seine Grundkacheln da sind (kein Stückwerk beim schnellen Blättern)
+    const warten=b===aktiv&&alt!==null&&alt!==aktiv&&fehlt>0&&Date.now()-wechselZeit<2500;
+    e.el.style.opacity=(b===aktiv&&!warten)||(b===alt)?1:0;
   }
   pumpe();
   speichern();
 }
 let alt=null;
 function aktivBlatt(){return L[vergleich&&idx>0?idx-1:idx].blatt}
+let wechselZeit=0;
 function wechsle(i){
   i=Math.max(0,Math.min(L.length-1,i)); if(i===idx) return;
-  alt=aktivBlatt(); idx=i; kopf(); jetzt();
+  const vorher=ebenen.get(aktivBlatt());
+  if(!(vorher&&vorher.el.style.opacity==='0')) alt=aktivBlatt();
+  idx=i; wechselZeit=Date.now(); kopf(); jetzt(); setTimeout(render,2600);
 }
 const MON=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 function datumText(d){const [y,m,t]=d.split('-').map(Number);return t+'. '+MON[m-1]+' '+y}
