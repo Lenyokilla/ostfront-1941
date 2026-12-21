@@ -234,7 +234,8 @@ karte.addEventListener('pointermove',ev=>{if(zeiger.has(ev.pointerId))bewegt++})
 function los(ev){const war=zeiger.size; zeiger.delete(ev.pointerId);pinchD=0;if(!zeiger.size)karte.classList.remove('zieht');
   if(ev.type==='pointerup'&&ev.pointerType!=='mouse'&&war===1&&bewegt<3){const n=Date.now(); if(n-tippT<320&&tippP&&Math.hypot(ev.clientX-tippP[0],ev.clientY-tippP[1])<30){const r=karte.getBoundingClientRect();zoomUm(2,ev.clientX-r.left,ev.clientY-r.top);tippT=0} else {tippT=n;tippP=[ev.clientX,ev.clientY]}}}
 karte.addEventListener('pointerup',los);karte.addEventListener('pointercancel',los);
-karte.addEventListener('dblclick',ev=>{const r=karte.getBoundingClientRect();zoomUm(ev.shiftKey?1/2:2,ev.clientX-r.left,ev.clientY-r.top)});
+let letzterTyp='mouse'; karte.addEventListener('pointerdown',ev=>{letzterTyp=ev.pointerType},true);
+karte.addEventListener('dblclick',ev=>{if(letzterTyp!=='mouse')return;const r=karte.getBoundingClientRect();zoomUm(ev.shiftKey?1/2:2,ev.clientX-r.left,ev.clientY-r.top)});
 // Tastatur
 addEventListener('keydown',ev=>{
   if(ev.key==='ArrowRight'||ev.key==='PageDown'){wechsle(idx+1);ev.preventDefault()}
@@ -264,5 +265,13 @@ laden(); kopf(); jetzt();
 </script>
 <!-- mobil-v2 -->
 <script>['gesturestart','gesturechange','gestureend'].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault()},{passive:false})});document.addEventListener('touchmove',function(e){if(e.scale&&e.scale!==1)e.preventDefault()},{passive:false});</script>
+<script>/* mobil-v3: Safari-Seitenzoom sicher sperren und notfalls zuruecksetzen */(function(){
+var mv=document.querySelector('meta[name=viewport]'),orig=mv?mv.content:'';
+function zurueck(){if(!mv||!window.visualViewport||visualViewport.scale<1.01)return;mv.content=orig.replace('maximum-scale=1','maximum-scale=1.0');setTimeout(function(){mv.content=orig},60);}
+document.addEventListener('touchstart',function(e){if(e.touches.length>1)e.preventDefault();},{passive:false});
+document.addEventListener('touchmove',function(e){if(e.touches.length>1||(e.scale&&e.scale!==1))e.preventDefault();},{passive:false});
+document.addEventListener('touchend',function(){setTimeout(zurueck,30);});
+if(window.visualViewport)visualViewport.addEventListener('resize',zurueck);
+})();</script>
 </body>
 </html>

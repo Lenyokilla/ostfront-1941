@@ -256,5 +256,13 @@ layout();
 </script>
 <style>/* mobil-v2 */html{touch-action:pan-x pan-y}</style>
 <script>['gesturestart','gesturechange','gestureend'].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault()},{passive:false})});document.addEventListener('touchmove',function(e){if(e.scale&&e.scale!==1)e.preventDefault()},{passive:false});</script>
+<script>/* mobil-v3: Safari-Seitenzoom sicher sperren und notfalls zuruecksetzen */(function(){
+var mv=document.querySelector('meta[name=viewport]'),orig=mv?mv.content:'';
+function zurueck(){if(!mv||!window.visualViewport||visualViewport.scale<1.01)return;mv.content=orig.replace('maximum-scale=1','maximum-scale=1.0');setTimeout(function(){mv.content=orig},60);}
+document.addEventListener('touchstart',function(e){if(e.touches.length>1)e.preventDefault();},{passive:false});
+document.addEventListener('touchmove',function(e){if(e.touches.length>1||(e.scale&&e.scale!==1))e.preventDefault();},{passive:false});
+document.addEventListener('touchend',function(){setTimeout(zurueck,30);});
+if(window.visualViewport)visualViewport.addEventListener('resize',zurueck);
+})();</script>
 </body>
 </html>
