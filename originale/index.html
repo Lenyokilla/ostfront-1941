@@ -12,6 +12,11 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-ac
 #karte.zieht{cursor:grabbing}
 .ebene{position:absolute;inset:0;transition:opacity .3s ease}
 .ebene img{position:absolute;left:0;top:0;display:block;pointer-events:none;max-width:none}
+#relief{z-index:0}.blatt{position:absolute;inset:0}
+.ebene canvas{position:absolute;left:0;top:0;display:block;pointer-events:none;max-width:none}
+#gelaende{position:fixed;left:12px;bottom:calc(var(--leiste-h,110px) + 10px);background:var(--card);border-radius:10px;padding:0 14px;display:flex;align-items:center;gap:10px;height:44px;font-size:14px;max-width:calc(100vw - 24px)}
+#gelaende input[type=range]{width:min(200px,28vw);height:44px;margin:0;accent-color:var(--acc);touch-action:none}
+#gelaende label{display:flex;align-items:center;gap:7px;height:44px;white-space:nowrap}#gelaende input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--acc)}
 button{touch-action:manipulation;font:inherit;color:var(--ink);background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:8px;height:36px;min-width:36px;padding:0 10px;cursor:pointer}
 button:hover{background:rgba(255,255,255,.15)}
 button:disabled{opacity:.35;cursor:default}
@@ -30,6 +35,7 @@ button:disabled{opacity:.35;cursor:default}
 <body>
 <div id="karte"></div>
 <a id="heim" href="../index.html">⌂ Übersicht</a>
+<div id="gelaende"><span>Papier</span><input id="mix" type="range" min="0" max="100" value="100" aria-label="Vom Originalpapier zum Gelände überblenden"><span>Gelände</span><label title="Orte, Straßen, Flüsse der Karte zeigen"><input id="orte" type="checkbox" checked>Orte</label></div>
 <div id="lade">lädt …</div>
 <div class="zoom">
   <button id="plus" title="Vergrößern (+)">+</button>
@@ -43,11 +49,13 @@ button:disabled{opacity:.35;cursor:default}
   <b>Zoomen:</b> Mausrad, Zwei-Finger-Geste, Doppeltipp oder + / −. <b>0</b> zeigt das ganze Blatt.<br>
   <b>Verschieben:</b> ziehen.<br>
   <b>Vergleichen:</b> Leertaste gedrückt halten zeigt den Vortag.<br>
+  <b>Gelände:</b> Der Regler blendet das Papier aus und zeigt darunter Höhen und Flüsse. „Orte“ blendet den Kartendruck aus, dann bleiben nur die Einheiten.<br>
   Die Blätter sind auf Blatt 5 (22.6.) ausgerichtet, Abweichung meist unter 5 Bildpunkten.
 </div>
 <div id="fehler">Keine Kacheln gefunden. Die Datei blaetter.js muss neben dieser Seite liegen.</div>
 <script src="blaetter.js"></script>
 <script src="zeitleiste.js?v=3"></script>
+<script src="tinte.js?v=1"></script>
 <script>
 (function(){
 'use strict';
@@ -63,6 +71,31 @@ let idx=0, cx=W/2, cy=H*0.6, s=0; // s = Bildschirmpixel je Originalpixel
 let vergleich=false;
 const ebenen=new Map(); // blatt -> {el, imgs:Map}
 
+// Gelände: unten Relief, darüber das Papier (Regler) und ganz oben die herausgelöste Tinte
+let misch=1, orte=true;
+try{const g=localStorage.getItem('gelaende');if(g!==null&&isFinite(+g))misch=Math.max(0,Math.min(1,+g));orte=localStorage.getItem('gelaende-orte')!=='0'}catch(e){}
+const mixEl=document.getElementById('mix'), orteEl=document.getElementById('orte');
+mixEl.value=Math.round(misch*100); orteEl.checked=orte; orteEl.disabled=misch===0;
+function merke(){try{localStorage.setItem('gelaende',misch);localStorage.setItem('gelaende-orte',orte?'1':'0')}catch(e){}}
+mixEl.addEventListener('input',()=>{misch=mixEl.value/100;orteEl.disabled=misch===0;merke();render()});
+mixEl.addEventListener('change',()=>mixEl.blur());
+orteEl.addEventListener('change',()=>{orte=orteEl.checked;orteEl.blur();merke();render()});
+const reliefs={};
+function relief(serie,BW,BH){
+  let e=reliefs[serie]; if(!e){const el=document.createElement('div');el.className='ebene';el.style.zIndex=0;el.style.opacity=0;karte.prepend(el);
+    e=reliefs[serie]={el,imgs:new Map(),bw:BW,bh:BH,pfad:(z,x,y)=>'relief/'+serie+'/'+z+'/'+x+'_'+y+'.jpg?v=1'}}
+  return e;
+}
+// Kacheln in Workern umrechnen; ohne OffscreenCanvas in der Seite selbst
+const helfer=[]; let hNr=0; const wartet=new Map();
+if(window.Worker&&window.OffscreenCanvas){try{for(let i=0;i<2;i++){const h=new Worker('tinte.js?v=1');h.onmessage=ev=>{const f=wartet.get(ev.data.nr);wartet.delete(ev.data.nr);if(f)f(ev.data)};helfer.push(h)}}catch(e){helfer.length=0}}
+function tinteKachel(url,z,mitOrten){
+  const wachs=z>=4?4:z===3?2:1, fertig=id=>{const c=document.createElement('canvas');c.width=id.width;c.height=id.height;c.getContext('2d').putImageData(id,0,0);return c};
+  const selbst=()=>new Promise((ja,nein)=>{const im=new Image();im.onerror=nein;im.onload=()=>{try{const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);g.putImageData(tinte(g.getImageData(0,0,c.width,c.height),mitOrten,wachs),0,0);ja(c)}catch(e){nein(e)}};im.src=url});
+  if(!helfer.length) return selbst();
+  return new Promise((ja,nein)=>{const nr=++hNr;wartet.set(nr,d=>d.id?ja(fertig(d.id)):selbst().then(ja,nein));
+    helfer[nr%helfer.length].postMessage({nr,url:new URL(url,location.href).href,orte:mitOrten,wachs})});
+}
 function minS(){return Math.min(karte.clientWidth/W, karte.clientHeight/H)*0.95}
 function maxS(){return 4/(window.devicePixelRatio||1)}
 function klemm(){
@@ -75,7 +108,8 @@ function ebene(b){
   let e=ebenen.get(b);
   if(!e){
     const el=document.createElement('div'); el.className='ebene'; el.style.opacity=0;
-    karte.appendChild(el); const eb=L.find(x=>x.blatt===b)||{}; e={el,imgs:new Map(),blatt:b,bw:eb.breite,bh:eb.hoehe}; ebenen.set(b,e);
+    karte.appendChild(el); const eb=L.find(x=>x.blatt===b)||{}; const pap=document.createElement('div'),tin=document.createElement('div');pap.className=tin.className='blatt';pap.style.zIndex=1;tin.style.zIndex=2;el.append(pap,tin);
+    e={el,pap,tin,imgs:new Map(),timgs:new Map(),blatt:b,bw:eb.breite,bh:eb.hoehe,pfad:(z,x,y)=>pfad(b,z,x,y)}; ebenen.set(b,e);
   }
   return e;
 }
@@ -113,15 +147,22 @@ function pumpe(){
   zeigeLade();
 }
 function starte(src){
-  const im=new Image(); let fertig=false; laufend++; unterwegs.set(src,im);
+  const tk=/^T([01])\|(\d)\|(.*)$/.exec(src);
+  let im=tk?null:new Image(); let fertig=false; laufend++; unterwegs.set(src,im);
   const ende=ok=>{ if(fertig) return; fertig=true; clearTimeout(to); laufend--; unterwegs.delete(src);
     if(ok){cache.set(src,im);statOk++;aufraeumen();render()} else {statFehler++;letzterFehler=src;fehlgeschlagen.set(src,Date.now())}
     pumpe(); };
   const to=setTimeout(()=>ende(false),10000);
+  if(tk){tinteKachel(tk[3],+tk[2],tk[1]==='1').then(c=>{im=c;ende(true)},()=>ende(false));return}
   im.onload=()=>ende(true); im.onerror=()=>ende(false);
   im.src=src;
 }
-function aufraeumen(){ if(cache.size<900) return; for(const [k,im] of cache){ if(cache.size<700) break; if(!im.isConnected) cache.delete(k) } }
+let noetig=new Set(); // Tintenkacheln, die gerade gebraucht werden
+function aufraeumen(){
+  let t=0; for(const k of cache.keys()) if(k[0]==='T') t++;
+  if(t>130) for(const [k,im] of cache){ if(t<=100) break; if(k[0]==='T'&&!im.isConnected&&!noetig.has(k)){im.width=im.height=0;cache.delete(k);t--} }
+  aufraeumenBilder() }
+function aufraeumenBilder(){ if(cache.size<900) return; for(const [k,im] of cache){ if(cache.size<700) break; if(!im.isConnected) cache.delete(k) } }
 function zeichneEbene(e,prio){
   const zf=stufe(), zg=Math.max(0,zf-2);
   const BW=e.bw||W, BH=e.bh||H;
@@ -129,17 +170,36 @@ function zeichneEbene(e,prio){
   const brauch=new Set(); let fehlt=0;
   const ox=karte.clientWidth/2-cx*s, oy=karte.clientHeight/2-cy*s;
   for(const [z,tx,ty,f] of liste){
-    const src=pfad(e.blatt,z,tx,ty); brauch.add(src);
+    const src=e.pfad(z,tx,ty); brauch.add(src);
     const im=cache.get(src);
     if(!im){ anfordern(src, prio+(z===0?0:z===zg?1:2)); if(z===0||z===zg)fehlt++; continue }
-    if(!e.imgs.has(src)){ im.style.zIndex=z; e.el.appendChild(im); e.imgs.set(src,im) }
-    const k=TS*f, x0=Math.round(ox+tx*k*s), y0=Math.round(oy+ty*k*s);
-    const x1=Math.round(ox+Math.min(BW,(tx+1)*k)*s), y1=Math.round(oy+Math.min(BH,(ty+1)*k)*s);
-    im.style.transform='translate('+x0+'px,'+y0+'px)';
-    im.style.width=(x1-x0+1)+'px'; im.style.height=(y1-y0+1)+'px';
+    if(!e.imgs.has(src)){ im.style.zIndex=z; (e.pap||e.el).appendChild(im); e.imgs.set(src,im) }
+    lege(im,tx,ty,f,BW,BH,ox,oy);
   }
   for(const [src,im] of e.imgs){ if(!brauch.has(src)){ im.remove(); e.imgs.delete(src)} }
   return fehlt;
+}
+function lege(im,tx,ty,f,BW,BH,ox,oy){
+  const k=TS*f, x0=Math.round(ox+tx*k*s), y0=Math.round(oy+ty*k*s);
+  const x1=Math.round(ox+Math.min(BW,(tx+1)*k)*s), y1=Math.round(oy+Math.min(BH,(ty+1)*k)*s), auf=im.tagName==='CANVAS'?0:1; // durchsichtige Kacheln ohne Überlappung
+  im.style.transform='translate('+x0+'px,'+y0+'px)';
+  im.style.width=(x1-x0+auf)+'px'; im.style.height=(y1-y0+auf)+'px';
+}
+function leere(e){for(const im of e.imgs.values())im.remove();e.imgs.clear()}
+// Tinte ist durchsichtig: immer nur eine Zoomstufe zeigen, und zwar die feinste vollständig geladene
+function zeichneTinte(e,prio){
+  const zf=stufe(), zg=Math.max(0,zf-2), BW=e.bw||W, BH=e.bh||H, ox=karte.clientWidth/2-cx*s, oy=karte.clientHeight/2-cy*s;
+  let wahl=null, wz=-1;
+  for(const z of [...new Set([0,zg,zf])]){
+    let da=true; const l=benoetigt(z,0,BW,BH).map(([z,tx,ty,f])=>{const src='T'+(orte?1:0)+'|'+z+'|'+e.pfad(z,tx,ty);noetig.add(src);
+      const im=cache.get(src); if(!im){da=false;anfordern(src,prio+(z===0?0:z===zg?1:2))} return [src,im,tx,ty,f]});
+    if(da){wahl=l;wz=z}
+  }
+  if(!wahl) return e.timgs.size?0:1;   // Schalter gerade umgelegt: alte Tinte stehen lassen
+  const brauch=new Set();
+  for(const [src,im,tx,ty,f] of wahl){brauch.add(src);if(!e.timgs.has(src)){e.tin.appendChild(im);e.timgs.set(src,im)}lege(im,tx,ty,f,BW,BH,ox,oy)}
+  for(const [src,im] of e.timgs) if(!brauch.has(src)){im.remove();e.timgs.delete(src)}
+  return wz>=zg?0:1;
 }
 let ladeT;
 function zeigeLade(){clearTimeout(ladeT);ladeT=setTimeout(()=>{const l=document.getElementById('lade');const offen=offenZahl();l.classList.toggle('an',offen>0||statFehler>0);l.textContent=(offen>0?'lädt … ('+offen+' offen, '+statOk+' fertig)':'')+(statFehler?' · '+statFehler+' Fehler, z. B. '+letzterFehler:'')},offenZahl()>0?250:0)}
@@ -156,12 +216,20 @@ function jetzt(){
   if(!vorrat.has(nach)) vorrat.set(nach,10);
   if(!vorrat.has(vor)) vorrat.set(vor,20);
   for(const [b,e] of ebenen){ if(!vorrat.has(b)){e.el.remove();ebenen.delete(b)} }
+  noetig=new Set(); let gezeigt=true;
+  const ab=L.find(x=>x.blatt===aktiv), serie=ab.breite===7466?'west':'ost';
+  if(misch>0){const e=relief(serie,ab.breite,ab.hoehe);zeichneEbene(e,0);for(const k in reliefs)reliefs[k].el.style.opacity=k===serie?1:0}
   for(const [b,prio] of vorrat){
-    const e=ebene(b); const fehlt=zeichneEbene(e,prio); if(b===aktiv)daAktiv=fehlt===0;
+    const e=ebene(b); let fehlt=0;
+    if(misch<1) fehlt+=zeichneEbene(e,prio); else if(e.imgs.size) leere(e);
+    if(misch>0) fehlt+=zeichneTinte(e,prio); else {for(const im of e.timgs.values())im.remove();e.timgs.clear()}
+    e.pap.style.opacity=1-misch;
+    if(b===aktiv)daAktiv=fehlt===0;
     e.el.style.zIndex=b===aktiv?3:(b===alt?2:1);
     // laden-v4: neues Blatt erst einblenden, wenn seine Grundkacheln da sind (kein Stückwerk beim schnellen Blättern)
     const warten=b===aktiv&&alt!==null&&alt!==aktiv&&fehlt>0&&Date.now()-wechselZeit<2500;
-    e.el.style.opacity=(b===aktiv&&!warten)||(b===alt)?1:0;
+    if(b===aktiv)gezeigt=!warten;
+    e.el.style.opacity=(b===aktiv&&!warten)||(b===alt&&(misch===0||!gezeigt))?1:0;
   }
   pumpe();
   speichern();
