@@ -31,7 +31,7 @@
 <a id="heim" href="../index.html">⌂ Übersicht</a>
 <button id="mehr" aria-expanded="false">Einzelkarten</button><div id="liste" hidden></div>
 <script>const STAND="1";document.write('<script src="tage.js?v='+STAND+'"><\/script>');</script>
-<script src="zeitleiste.js?v=3"></script>
+<script src="zeitleiste.js?v=4"></script>
 <script>
 const $=i=>document.getElementById(i), buehne=$('buehne'), inhalt=$('inhalt'), svg=$('linien'), schild=$('schild'), quelle=$('quelle');
 const imgs=[$('a'),$('b')];
@@ -123,15 +123,6 @@ const START={x:380,y:632,b:1460,h:1190};
 leinwand(GESAMT.b,GESAMT.h,true); platziere($('hg'),{b:GESAMT.b,h:GESAMT.h}); flaeche=START; gesamt();
 {const h=location.hash.slice(1); let k=TAGE.findIndex(t=>t.datum>='1940-05-10'); if(h){const j=TAGE.findIndex(t=>t.datum>=h); if(j>=0)k=j;} zeige(Math.max(0,k));}
 </script>
-<!-- mobil-v2 -->
-<script>['gesturestart','gesturechange','gestureend'].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault()},{passive:false})});document.addEventListener('touchmove',function(e){if(e.scale&&e.scale!==1)e.preventDefault()},{passive:false});</script>
-<script>/* mobil-v3: Safari-Seitenzoom sicher sperren und notfalls zuruecksetzen */(function(){
-var mv=document.querySelector('meta[name=viewport]'),orig=mv?mv.content:'';
-function zurueck(){if(!mv||!window.visualViewport||visualViewport.scale<1.01)return;mv.content=orig.replace('maximum-scale=1','maximum-scale=1.0');setTimeout(function(){mv.content=orig},60);}
-document.addEventListener('touchstart',function(e){if(e.touches.length>1)e.preventDefault();},{passive:false});
-document.addEventListener('touchmove',function(e){if(e.touches.length>1||(e.scale&&e.scale!==1))e.preventDefault();},{passive:false});
-document.addEventListener('touchend',function(){setTimeout(zurueck,30);});
-if(window.visualViewport)visualViewport.addEventListener('resize',zurueck);
-})();</script>
+<!-- Zoom-Sperre für iPhone/iPad: siehe zeitleiste.js -->
 </body>
 </html>

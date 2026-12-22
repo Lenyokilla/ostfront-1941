@@ -24,8 +24,8 @@ const CSS=`
 #zl .knoepfe{display:flex;gap:6px;margin-top:5px;align-items:center}
 #zl button,#zl select{height:36px;margin:0;background:#3a3a3a;color:#eee;border:1px solid #555;border-radius:7px;font:inherit;font-size:15px;cursor:pointer;touch-action:manipulation}
 #zl button{min-width:46px;padding:0 10px}
-#zl button:disabled{opacity:.35;cursor:default}
-#zl select{padding:0 4px;font-size:13px}
+#zl button.aus{opacity:.35;cursor:default}
+#zl select{padding:0 4px;font-size:16px}
 #zl .strahl{flex:1;min-width:0;position:relative;height:66px;touch-action:none;cursor:pointer}
 #zl .ic{width:20px;height:20px;fill:currentColor;display:block;margin:auto;pointer-events:none}
 #zl button.s{background:#d9b45a;border-color:#d9b45a;color:#1a1a1a;min-width:56px}
@@ -40,7 +40,7 @@ const CSS=`
 #zl .griff{position:absolute;left:0;top:1px;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:#d9b45a;border:3px solid #1d1d1d;box-shadow:0 0 0 2px #d9b45a;pointer-events:none}
 #zl .blase{position:absolute;bottom:calc(100% + 14px);left:0;padding:6px 12px;border-radius:8px;background:#d9b45a;color:#1a1a1a;font-size:16px;font-weight:700;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .15s}
 #zl .blase.an{opacity:1}
-@media (hover:hover){#zl button:not(:disabled):hover{background:#4a4a4a}#zl button.s:hover{background:#e8c266}}
+@media (hover:hover){#zl button:not(.aus):hover{background:#4a4a4a}#zl button.s:hover{background:#e8c266}}
 @media (max-width:759px),(max-width:999px) and (min-height:500px){
   #zl{flex-direction:column;align-items:stretch;gap:12px;padding-left:max(18px,env(safe-area-inset-left));padding-right:max(18px,env(safe-area-inset-right))}
   #zl .kopf{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px}
@@ -56,6 +56,34 @@ const CSS=`
 `;
 const bild=d=>'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
 const ZURUECK=bild('M15.5 4 7.5 12l8 8 2-2-6-6 6-6z'), VOR=bild('M8.5 4l8 8-8 8-2-2 6-6-6-6z'), PLAY=bild('M7 4v16l13-8z'), PAUSE=bild('M6 4h4.5v16H6zM13.500 4H18v16h-4.500z');
+// Seitenzoom auf iPhone/iPad: Safari und Apps ignorieren user-scalable=no und teils touch-action.
+// Deshalb bekommt der Browser Berührungen gar nicht erst als Geste; Karte und Zeitstrahl arbeiten mit Zeiger-Ereignissen weiter.
+(function(){
+  const fest={passive:false}, nah=(e,sel)=>e.target.closest&&e.target.closest(sel);
+  ['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),fest)); // Trackpad-Zoom übernimmt die Karte
+  document.addEventListener('touchstart',e=>{if(e.touches.length>1||!nah(e,'a,button,select,input,label'))e.preventDefault()},fest);
+  document.addEventListener('touchmove',e=>{if(e.touches.length>1||!nah(e,'input'))e.preventDefault()},fest);
+  // Knöpfe selbst auslösen, damit schnelles Tippen kein Doppeltipp-Zoom wird
+  document.addEventListener('touchend',e=>{
+    const b=nah(e,'button,label'); if(!b||!e.cancelable)return;
+    e.preventDefault();
+    const t=e.changedTouches[0], ziel=document.elementFromPoint(t.clientX,t.clientY);
+    if(!e.touches.length&&ziel&&b.contains(ziel))b.click();
+  },fest);
+  // Notbremse: Ist die Seite trotzdem vergrößert, erst zurücksetzen, sonst die Vergrößerung herausrechnen
+  const vv=window.visualViewport, mv=document.querySelector('meta[name=viewport]'); if(!vv||!mv)return;
+  const normal=mv.content; let zeit=0, finger=false;
+  function rechne(){const b=document.body.style;
+    if(vv.scale<1.01){b.transform=b.transformOrigin='';return}
+    b.transformOrigin='0 0'; b.transform='translate('+vv.offsetLeft+'px,'+vv.offsetTop+'px) scale('+1/vv.scale+')'}
+  function pruefe(){clearTimeout(zeit); if(finger)return; zeit=setTimeout(()=>{
+    if(vv.scale<1.01)return rechne();
+    mv.content='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
+    zeit=setTimeout(()=>{mv.content=normal; rechne()},120)},60)}
+  vv.addEventListener('resize',pruefe); vv.addEventListener('scroll',pruefe);
+  document.addEventListener('touchstart',()=>{finger=true},{passive:true,capture:true});
+  ['touchend','touchcancel'].forEach(t=>document.addEventListener(t,e=>{finger=e.touches.length>0; if(!finger&&vv.scale>=1.01)pruefe()},{passive:true,capture:true}));
+})();
 window.Zeitleiste=function(o){
   const T=o.tage.map(t=>{const [y,m,d]=t.datum.split('-').map(Number);return {y,m,d}});
   const st=document.createElement('style'); st.textContent=CSS; document.head.appendChild(st);
@@ -102,8 +130,10 @@ window.Zeitleiste=function(o){
     griff.style.left=x(N[idx]+.5)+'px';
     svg.querySelectorAll('text').forEach(e=>e.classList.toggle('an',e.dataset.m===t.y+'-'+t.m||e.dataset.j===String(t.y)));
     q('.datum').textContent=WT[new Date(t.y,t.m-1,t.d).getDay()]+', '+datumText(t)+zusatz;
-    q('.z').disabled=idx===0; q('.v').disabled=idx===T.length-1;
+    aus(q('.z'),idx===0); aus(q('.v'),idx===T.length-1);
   }
+  // Kein echtes disabled: gesperrte Knöpfe melden keine Berührung, iOS würde dort die Seite zoomen
+  function aus(b,ja){b.classList.toggle('aus',ja); b.setAttribute('aria-disabled',ja)}
   function zeigeText(){const s=[hinweis,text].filter(Boolean).join(' · '); q('.text').textContent=s; q('.text').title=s}
   function gehe(i,ziehen){i=Math.max(0,Math.min(T.length-1,i)); if(i===idx)return; idx=i; zeichne(); o.wahl(i,!!ziehen)}
   function beiX(px){ // Karte mit dem kleinsten zeitlichen Abstand zur Stelle auf dem Strahl
