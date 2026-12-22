@@ -21,12 +21,12 @@
 <a id="heim" href="../index.html">⌂ Übersicht</a>
 <div id="hilfe">Lagekarten OKH (Fremde Heere West / Op.Abt.), CAMO Bestand 500 Findbuch 12451, Vorschau germandocsinrussia.org · ← → Tag · Leertaste Abspielen · Mausrad Zoom · Ziehen verschieben · Doppelklick Gesamtansicht</div>
 <script>const STAND="1";document.write('<script src="tage.js?v='+STAND+'"><\/script>');</script>
-<script src="zeitleiste.js?v=2"></script>
+<script src="zeitleiste.js?v=3"></script>
 <script>
 const buehne=document.getElementById('buehne'), inhalt=document.getElementById('inhalt');
 const imgs=[document.getElementById('a'),document.getElementById('b')];
 let vorn=0, idx=0, z=1, tx=0, ty=0;
-const leiste=Zeitleiste({tage:TAGE, wahl:zeige, abspielen:true});
+const leiste=Zeitleiste({tage:TAGE, wahl:zeige, abspielen:true, bereit:()=>!offen});
 const cache={};
 function url(i){return 'tage/'+TAGE[i].datei+'?v='+STAND;}
 function vorladen(i){ if(i<0||i>=TAGE.length||cache[i])return; const im=new Image(); im.src=url(i); cache[i]=im;

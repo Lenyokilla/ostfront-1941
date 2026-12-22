@@ -39,6 +39,7 @@ button:disabled{opacity:.35;cursor:default}
 </div>
 <div id="hilfe">
   <b>Blättern:</b> Pfeiltasten ← →, Knöpfe (gedrückt halten läuft weiter) oder den Zeitstrahl antippen oder ziehen. Ausschnitt und Zoom bleiben dabei stehen.<br>
+  <b>Abspielen:</b> gelber Knopf oder Taste P.<br>
   <b>Zoomen:</b> Mausrad, Zwei-Finger-Geste, Doppeltipp oder + / −. <b>0</b> zeigt das ganze Blatt.<br>
   <b>Verschieben:</b> ziehen.<br>
   <b>Vergleichen:</b> Leertaste gedrückt halten zeigt den Vortag.<br>
@@ -46,7 +47,7 @@ button:disabled{opacity:.35;cursor:default}
 </div>
 <div id="fehler">Keine Kacheln gefunden. Die Datei blaetter.js muss neben dieser Seite liegen.</div>
 <script src="blaetter.js"></script>
-<script src="zeitleiste.js?v=2"></script>
+<script src="zeitleiste.js?v=3"></script>
 <script>
 (function(){
 'use strict';
@@ -56,7 +57,8 @@ const L=O.blaetter;
 const karte=document.getElementById('karte');
 // Beim Ziehen über die Zeitleiste erst laden, wenn der Finger kurz ruht
 let zugT=0;
-const leiste=Zeitleiste({tage:L, wahl:(i,ziehen)=>{clearTimeout(zugT); if(ziehen)zugT=setTimeout(()=>wechsle(i),180); else wechsle(i)}});
+let daAktiv=false; // Grundkacheln des aktuellen Blatts geladen
+const leiste=Zeitleiste({tage:L, abspielen:true, taste:'(P)', bereit:()=>daAktiv, wahl:(i,ziehen)=>{clearTimeout(zugT); if(ziehen)zugT=setTimeout(()=>wechsle(i),180); else wechsle(i)}});
 let idx=0, cx=W/2, cy=H*0.6, s=0; // s = Bildschirmpixel je Originalpixel
 let vergleich=false;
 const ebenen=new Map(); // blatt -> {el, imgs:Map}
@@ -155,7 +157,7 @@ function jetzt(){
   if(!vorrat.has(vor)) vorrat.set(vor,20);
   for(const [b,e] of ebenen){ if(!vorrat.has(b)){e.el.remove();ebenen.delete(b)} }
   for(const [b,prio] of vorrat){
-    const e=ebene(b); const fehlt=zeichneEbene(e,prio);
+    const e=ebene(b); const fehlt=zeichneEbene(e,prio); if(b===aktiv)daAktiv=fehlt===0;
     e.el.style.zIndex=b===aktiv?3:(b===alt?2:1);
     // laden-v4: neues Blatt erst einblenden, wenn seine Grundkacheln da sind (kein Stückwerk beim schnellen Blättern)
     const warten=b===aktiv&&alt!==null&&alt!==aktiv&&fehlt>0&&Date.now()-wechselZeit<2500;
@@ -229,6 +231,7 @@ addEventListener('keydown',ev=>{
   else if(ev.key==='ArrowLeft'||ev.key==='PageUp'){wechsle(idx-1);ev.preventDefault()}
   else if(ev.key==='+'||ev.key==='='){zoomUm(1.6)}
   else if(ev.key==='-'||ev.key==='_'){zoomUm(1/1.6)}
+  else if(ev.key==='p'||ev.key==='P'){leiste.spiel()}
   else if(ev.key==='0'){document.getElementById('ganz').click()}
   else if(ev.key===' '&&!ev.repeat&&idx>0){ev.preventDefault();alt=aktivBlatt();vergleich=true;kopf();jetzt()}
 });

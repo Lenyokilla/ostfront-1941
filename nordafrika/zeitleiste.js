@@ -1,6 +1,7 @@
 /* Gemeinsame Steuerleiste aller Kartenseiten: ein durchgehender Zeitstrahl mit Teilstrichen für Jahre, Monate und (wo Platz ist) Tage.
    Gleiche Datei in ostfront-1941 (originale/, nordafrika/), lage-ost und westfront-1944.
    const leiste = Zeitleiste({tage:[{datum:'JJJJ-MM-TT'},…], wahl:(i,ziehen)=>…, abspielen:true});
+   Wahlweise bereit:()=>true/false – Abspielen wartet, bis die aktuelle Karte geladen ist.
    leiste.setze(i)      Stand anzeigen (ruft wahl nicht auf)
    leiste.text(s)       kleine Zeile unter dem Datum
    leiste.zusatz(s)     Anhang am Datum
@@ -26,7 +27,9 @@ const CSS=`
 #zl button:disabled{opacity:.35;cursor:default}
 #zl select{padding:0 4px;font-size:13px}
 #zl .strahl{flex:1;min-width:0;position:relative;height:66px;touch-action:none;cursor:pointer}
-#zl svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;display:block}
+#zl .ic{width:20px;height:20px;fill:currentColor;display:block;margin:auto;pointer-events:none}
+#zl button.s{background:#d9b45a;border-color:#d9b45a;color:#1a1a1a;min-width:56px}
+#zl .strahl svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;display:block}
 #zl .bahn{stroke:#3b3a36;stroke-width:8;stroke-linecap:round}
 #zl .karten{stroke:#8d8673;stroke-width:8;fill:none}
 #zl .st{fill:none;stroke-width:1}
@@ -37,7 +40,7 @@ const CSS=`
 #zl .griff{position:absolute;left:0;top:1px;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:#d9b45a;border:3px solid #1d1d1d;box-shadow:0 0 0 2px #d9b45a;pointer-events:none}
 #zl .blase{position:absolute;bottom:calc(100% + 14px);left:0;padding:6px 12px;border-radius:8px;background:#d9b45a;color:#1a1a1a;font-size:16px;font-weight:700;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .15s}
 #zl .blase.an{opacity:1}
-@media (hover:hover){#zl button:not(:disabled):hover{background:#4a4a4a}}
+@media (hover:hover){#zl button:not(:disabled):hover{background:#4a4a4a}#zl button.s:hover{background:#e8c266}}
 @media (max-width:759px),(max-width:999px) and (min-height:500px){
   #zl{flex-direction:column;align-items:stretch;gap:12px;padding-left:max(18px,env(safe-area-inset-left));padding-right:max(18px,env(safe-area-inset-right))}
   #zl .kopf{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px}
@@ -51,18 +54,20 @@ const CSS=`
 #heim{position:fixed;z-index:15;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));display:flex;align-items:center;height:40px;padding:0 14px;
   background:rgba(24,24,24,.85);border:1px solid rgba(255,255,255,.18);border-radius:9px;color:#eee;text-decoration:none;font:600 14px -apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;touch-action:manipulation}
 `;
+const bild=d=>'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
+const ZURUECK=bild('M15.5 4 7.5 12l8 8 2-2-6-6 6-6z'), VOR=bild('M8.5 4l8 8-8 8-2-2 6-6-6-6z'), PLAY=bild('M7 4v16l13-8z'), PAUSE=bild('M6 4h4.5v16H6zM13.500 4H18v16h-4.500z');
 window.Zeitleiste=function(o){
   const T=o.tage.map(t=>{const [y,m,d]=t.datum.split('-').map(Number);return {y,m,d}});
   const st=document.createElement('style'); st.textContent=CSS; document.head.appendChild(st);
   const el=document.createElement('div'); el.id='zl';
   el.innerHTML='<div class="kopf"><div class="datum" aria-live="polite"></div><div class="text"></div><div class="knoepfe">'
-    +'<button class="z" title="Vorige Karte (←)" aria-label="Vorige Karte">◀\uFE0E</button>'
-    +(o.abspielen?'<button class="s" title="Abspielen (Leertaste)" aria-label="Abspielen">Start</button>':'')
-    +'<button class="v" title="Nächste Karte (→)" aria-label="Nächste Karte">▶\uFE0E</button>'
+    +'<button class="z" title="Vorige Karte (←)" aria-label="Vorige Karte">'+ZURUECK+'</button>'
+    +(o.abspielen?'<button class="s" title="Abspielen '+(o.taste||'(Leertaste)')+'" aria-label="Abspielen">'+PLAY+'</button>':'')
+    +'<button class="v" title="Nächste Karte (→)" aria-label="Nächste Karte">'+VOR+'</button>'
     +(o.abspielen?'<select title="Tempo beim Abspielen" aria-label="Tempo"><option value="1500">langsam</option><option value="700" selected>normal</option><option value="300">schnell</option></select>':'')
     +'</div></div><div class="strahl"><svg aria-hidden="true"></svg><div class="griff"></div><div class="blase"></div></div>';
   document.body.appendChild(el);
-  const q=s=>el.querySelector(s), strahl=q('.strahl'), svg=q('svg'), griff=q('.griff'), blase=q('.blase');
+  const q=s=>el.querySelector(s), strahl=q('.strahl'), svg=q('.strahl svg'), griff=q('.griff'), blase=q('.blase');
   let idx=0, zusatz='', hinweis='', text='', spielt=null, breite=0;
 
   // Zeitachse in Tagen: vom Ersten des ersten bis zum Letzten des letzten Monats
@@ -114,12 +119,15 @@ window.Zeitleiste=function(o){
   strahl.addEventListener('pointerup',ab); strahl.addEventListener('pointercancel',ab);
   strahl.addEventListener('pointerleave',()=>{if(zug===null)blase.classList.remove('an')});
 
-  function halt(){if(spielt){clearInterval(spielt);spielt=null;q('.s').textContent='Start'}}
+  function halt(){if(spielt){clearInterval(spielt);spielt=null;knopf()}}
+  function knopf(){const b=q('.s'); b.innerHTML=spielt?PAUSE:PLAY; b.setAttribute('aria-label',spielt?'Anhalten':'Abspielen')}
   function spiel(){
     if(spielt)return halt();
-    if(idx>=T.length-1)return;
-    q('.s').textContent='Stopp';
-    spielt=setInterval(()=>{gehe(idx+1); if(idx>=T.length-1)halt()},+q('select').value);
+    if(idx>=T.length-1)gehe(0);   // am Ende: wieder von vorn
+    // Erst weiter, wenn die aktuelle Karte zu sehen ist (höchstens 6 s warten)
+    let seit=Date.now();
+    spielt=setInterval(()=>{if(o.bereit&&!o.bereit()&&Date.now()-seit<6000)return; seit=Date.now(); gehe(idx+1); if(idx>=T.length-1)halt()},+q('select').value);
+    knopf();
   }
   // Pfeile: ein Tipp = eine Karte, gedrückt halten = weiterlaufen
   [['.z',-1],['.v',1]].forEach(([k,r])=>{
