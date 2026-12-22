@@ -1,4 +1,4 @@
-/* Gemeinsame Steuerleiste aller Kartenseiten: Jahre, Monate und Tage als anklickbare und ziehbare Zeilen.
+/* Gemeinsame Steuerleiste aller Kartenseiten: ein durchgehender Zeitstrahl mit Teilstrichen für Jahre, Monate und (wo Platz ist) Tage.
    Gleiche Datei in ostfront-1941 (originale/, nordafrika/), lage-ost und westfront-1944.
    const leiste = Zeitleiste({tage:[{datum:'JJJJ-MM-TT'},…], wahl:(i,ziehen)=>…, abspielen:true});
    leiste.setze(i)      Stand anzeigen (ruft wahl nicht auf)
@@ -25,28 +25,28 @@ const CSS=`
 #zl button{min-width:46px;padding:0 10px}
 #zl button:disabled{opacity:.35;cursor:default}
 #zl select{padding:0 4px;font-size:13px}
-#zl .zeilen{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-#zl .zeile{display:flex;gap:2px;touch-action:none;cursor:pointer}
-#zl .zeile>div{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;border-radius:4px;background:#34332f;color:#d8d4c8;white-space:nowrap}
-#zl .jahre>div{height:24px;font-size:13px;font-weight:600;background:#2a2926;color:#a9a495}
-#zl .monate>div{height:30px;font-size:12px}
-#zl .monate>div.neu{margin-left:4px}
-#zl .tage{gap:1px}
-#zl .tage>div{height:30px;font-size:11px;border-radius:3px;background:#4a4840}
-#zl .zeile>div.leer{background:#262624;color:#6d6a61}
-#zl .jahre>div.an{background:#5b4d29;color:#fff}
-#zl .monate>div.an,#zl .tage>div.an{background:#d9b45a;color:#1a1a1a;font-weight:700}
-@media (hover:hover){#zl button:not(:disabled):hover{background:#4a4a4a}#zl .zeile>div:not(.an):not(.leer):hover{background:#66625a;color:#fff}}
-@media (max-width:759px){
-  #zl{flex-direction:column;align-items:stretch;gap:7px;padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}
+#zl .strahl{flex:1;min-width:0;position:relative;height:66px;touch-action:none;cursor:pointer}
+#zl svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;display:block}
+#zl .bahn{stroke:#3b3a36;stroke-width:8;stroke-linecap:round}
+#zl .karten{stroke:#8d8673;stroke-width:8;fill:none}
+#zl .st{fill:none;stroke-width:1}
+#zl .sj{stroke:#d8d4c8;stroke-width:2}#zl .sm{stroke:#a39e90}#zl .sd{stroke:#6b675d}
+#zl text{fill:#c9c4b6;font-size:12px;text-anchor:middle}
+#zl text.j{fill:#eee;font-size:14px;font-weight:700}
+#zl text.an{fill:#e8c266;font-weight:700}
+#zl .griff{position:absolute;left:0;top:1px;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:#d9b45a;border:3px solid #1d1d1d;box-shadow:0 0 0 2px #d9b45a;pointer-events:none}
+#zl .blase{position:absolute;bottom:calc(100% + 14px);left:0;padding:6px 12px;border-radius:8px;background:#d9b45a;color:#1a1a1a;font-size:16px;font-weight:700;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .15s}
+#zl .blase.an{opacity:1}
+@media (hover:hover){#zl button:not(:disabled):hover{background:#4a4a4a}}
+@media (max-width:759px),(max-width:999px) and (min-height:500px){
+  #zl{flex-direction:column;align-items:stretch;gap:12px;padding-left:max(18px,env(safe-area-inset-left));padding-right:max(18px,env(safe-area-inset-right))}
   #zl .kopf{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px}
   #zl .datum{font-size:16px;align-self:end}
   #zl .knoepfe{grid-column:2;grid-row:1/3;margin:0}
   #zl button{height:44px;min-width:46px;font-size:17px}
   #zl select{display:none}
-  #zl .zeilen{flex:none}
-  #zl .jahre.wahl>div{height:30px}
-  #zl .monate>div,#zl .tage>div{height:34px}
+  #zl .strahl{flex:none}
+  #zl .blase{bottom:calc(100% + 72px)}
 }
 #heim{position:fixed;z-index:15;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));display:flex;align-items:center;height:40px;padding:0 14px;
   background:rgba(24,24,24,.85);border:1px solid rgba(255,255,255,.18);border-radius:9px;color:#eee;text-decoration:none;font:600 14px -apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;touch-action:manipulation}
@@ -60,60 +60,59 @@ window.Zeitleiste=function(o){
     +(o.abspielen?'<button class="s" title="Abspielen (Leertaste)" aria-label="Abspielen">Start</button>':'')
     +'<button class="v" title="Nächste Karte (→)" aria-label="Nächste Karte">▶\uFE0E</button>'
     +(o.abspielen?'<select title="Tempo beim Abspielen" aria-label="Tempo"><option value="1500">langsam</option><option value="700" selected>normal</option><option value="300">schnell</option></select>':'')
-    +'</div></div><div class="zeilen"><div class="zeile jahre"></div><div class="zeile monate"></div><div class="zeile tage"></div></div>';
+    +'</div></div><div class="strahl"><svg aria-hidden="true"></svg><div class="griff"></div><div class="blase"></div></div>';
   document.body.appendChild(el);
-  const q=s=>el.querySelector(s), jahre=q('.jahre'), monate=q('.monate'), tage=q('.tage');
-  let idx=0, zusatz='', hinweis='', text='', spielt=null, bau='';
+  const q=s=>el.querySelector(s), strahl=q('.strahl'), svg=q('svg'), griff=q('.griff'), blase=q('.blase');
+  let idx=0, zusatz='', hinweis='', text='', spielt=null, breite=0;
 
-  // Alle Monate zwischen erster und letzter Karte, auch die ohne Karten
-  const M=[]; {let y=T[0].y,m=T[0].m; const e=T[T.length-1]; while(y<e.y||(y===e.y&&m<=e.m)){M.push({y,m,i:[]}); if(++m>12){m=1;y++}}}
-  const mi=t=>(t.y-M[0].y)*12+t.m-M[0].m;
-  T.forEach((t,i)=>M[mi(t)].i.push(i));
-  const J=[...new Set(M.map(x=>x.y))];
+  // Zeitachse in Tagen: vom Ersten des ersten bis zum Letzten des letzten Monats
+  const tagNr=(y,m,d)=>Date.UTC(y,m-1,d)/864e5, N=T.map(t=>tagNr(t.y,t.m,t.d)), E=T[T.length-1];
+  const A=tagNr(T[0].y,T[0].m,1), Z=tagNr(E.y,E.m+1,1);
+  const M=[]; for(let y=T[0].y,m=T[0].m;y<E.y||(y===E.y&&m<=E.m);){M.push({y,m,a:tagNr(y,m,1),z:tagNr(y,m+1,1)}); if(++m>12){m=1;y++}}
+  const x=n=>(n-A)/(Z-A)*breite;
+  const datumText=(t,kurz)=>t.d+'. '+(kurz?KURZ:MON)[t.m-1]+' '+t.y;
 
-  function zelle(zeile,txt,kl,titel){const d=document.createElement('div'); d.textContent=txt; if(kl)d.className=kl; if(titel)d.title=titel; zeile.appendChild(d); return d}
-  let sicht=[], tagZahl=0;  // sichtbare Monate; Tage im angezeigten Monat
+  function skala(){
+    breite=strahl.clientWidth;
+    const jeTag=breite/(Z-A), jeMonat=breite/M.length, r=n=>Math.round(x(n)*10)/10;
+    const schritt=[1,2,3,6].find(k=>k*jeMonat>=(k===1?25:30))||12;   // jeden, jeden 2., 3. oder 6. Monat beschriften
+    const lang=jeMonat>=82;
+    let karten='',sj='',sm='',sd='',tx='';
+    for(let i=0;i<N.length;){let k=i; while(k+1<N.length&&N[k+1]-N[k]<=1)k++; karten+='M'+r(N[i])+' 12H'+Math.max(r(N[k]+1),r(N[i])+1); i=k+1}
+    M.forEach((q,k)=>{
+      const jahr=q.m===1||k===0;
+      if(jahr)sj+='M'+r(q.a)+' 20V64'; else sm+='M'+r(q.a)+' 20V32';
+      if(jeTag>=4){for(let n=q.a+1;n<q.z;n++){const d=n-q.a+1; sd+='M'+r(n)+' 20V'+(d===10||d===20?28:24)}}
+      else if(jeTag>=1)[8,15,22].forEach(d=>{sd+='M'+r(q.a+d-1)+' 20V25'});
+      const eng=jeMonat<25&&(q.m===1||q.m===12||k===0||k===M.length-1); // sonst läuft der Name in den Jahresstrich
+      if((q.m-1)%schritt===0&&!eng)tx+='<text data-m="'+q.y+'-'+q.m+'" x="'+r((q.a+q.z)/2)+'" y="45">'+(lang?MON:KURZ)[q.m-1]+'</text>';
+    });
+    sj+='M'+r(Z)+' 20V64';
+    [...new Set(M.map(q=>q.y))].forEach(y=>{const j=M.filter(q=>q.y===y); tx+='<text class="j" data-j="'+y+'" x="'+r((j[0].a+j[j.length-1].z)/2)+'" y="63">'+y+'</text>'});
+    svg.innerHTML='<line class="bahn" x1="0" x2="'+breite+'" y1="12" y2="12"/><path class="karten" d="'+karten+'"/><path class="st sd" d="'+sd+'"/><path class="st sm" d="'+sm+'"/><path class="st sj" d="'+sj+'"/>'+tx;
+  }
   function zeichne(){
-    const t=T[idx], breite=monate.clientWidth, alle=breite/M.length>=24;
-    // Passen nicht alle Monate nebeneinander, zeigt die Monatszeile nur das gewählte Jahr
-    const neu=[alle,alle||t.y,t.y,t.m,breite].join();
-    if(neu!==bau){
-      bau=neu;
-      sicht=alle?M:Array.from({length:12},(_,k)=>M.find(x=>x.y===t.y&&x.m===k+1)||{y:t.y,m:k+1,i:[]});
-      jahre.textContent=''; jahre.classList.toggle('wahl',!alle);
-      J.forEach(y=>{const d=zelle(jahre,y,y===t.y?'an':''); if(alle)d.style.flexGrow=M.filter(x=>x.y===y).length});
-      monate.textContent='';
-      sicht.forEach((x,k)=>{const d=zelle(monate,breite/sicht.length>=78?MON[x.m-1]:KURZ[x.m-1],(x.i.length?'':'leer ')+(x.y===t.y&&x.m===t.m?'an':''),MON[x.m-1]+' '+x.y+(x.i.length?'':' (keine Karten)')); if(alle&&k&&x.m===1)d.classList.add('neu')});
-      tagZahl=new Date(t.y,t.m,0).getDate(); tage.textContent='';
-      const da=new Set(M[mi(t)].i.map(i=>T[i].d));
-      for(let d=1;d<=tagZahl;d++) zelle(tage,'',da.has(d)?'':'leer',d+'. '+MON[t.m-1]+' '+t.y+(da.has(d)?'':' (keine Karte)'));
-    }
-    const eng=breite/tagZahl<18;
-    [...tage.children].forEach((c,k)=>{const d=k+1; c.classList.toggle('an',d===t.d);
-      c.textContent=!eng||d===t.d||((d===1||d%5===0)&&Math.abs(d-t.d)>1&&d<31)?d:''});
-    q('.datum').textContent=WT[new Date(t.y,t.m-1,t.d).getDay()]+', '+t.d+'. '+MON[t.m-1]+' '+t.y+zusatz;
+    const t=T[idx];
+    if(strahl.clientWidth!==breite)skala();
+    griff.style.left=x(N[idx]+.5)+'px';
+    svg.querySelectorAll('text').forEach(e=>e.classList.toggle('an',e.dataset.m===t.y+'-'+t.m||e.dataset.j===String(t.y)));
+    q('.datum').textContent=WT[new Date(t.y,t.m-1,t.d).getDay()]+', '+datumText(t)+zusatz;
     q('.z').disabled=idx===0; q('.v').disabled=idx===T.length-1;
   }
   function zeigeText(){const s=[hinweis,text].filter(Boolean).join(' · '); q('.text').textContent=s; q('.text').title=s}
   function gehe(i,ziehen){i=Math.max(0,Math.min(T.length-1,i)); if(i===idx)return; idx=i; zeichne(); o.wahl(i,!!ziehen)}
-  function naechste(ziel){ // Karte mit dem kleinsten zeitlichen Abstand
-    const w=t=>Date.UTC(t.y,t.m-1,t.d), z=w(ziel); let b=0; T.forEach((t,i)=>{if(Math.abs(w(t)-z)<Math.abs(w(T[b])-z))b=i}); return b}
-  function monat(x){const t=T[idx]; if(x.y===t.y&&x.m===t.m)return idx; return x.i.length?x.i[0]:naechste({y:x.y,m:x.m,d:15})}
-
-  function ziehbar(zeile,f){
-    let id=null;
-    const treffer=ev=>{const c=[...zeile.children]; let k=c.findIndex(e=>ev.clientX<e.getBoundingClientRect().right+1); return k<0?c.length-1:k};
-    zeile.addEventListener('pointerdown',ev=>{if(ev.button||id!==null)return; ev.preventDefault(); halt(); id=ev.pointerId; zeile.setPointerCapture(id); f(treffer(ev),false)});
-    zeile.addEventListener('pointermove',ev=>{if(ev.pointerId===id)f(treffer(ev),true)});
-    ['pointerup','pointercancel'].forEach(n=>zeile.addEventListener(n,ev=>{if(ev.pointerId===id)id=null}));
-  }
-  ziehbar(jahre,(k,z)=>{const y=J[k], t=T[idx]; if(y===t.y)return;
-    const x=M.find(x=>x.y===y&&x.m===t.m); gehe(x?monat(x):naechste({y,m:t.m,d:15}),z)});
-  ziehbar(monate,(k,z)=>gehe(monat(sicht[k]),z));
-  ziehbar(tage,(k,z)=>{const t=T[idx], im=M[mi(t)].i;
-    const gleich=im.filter(i=>T[i].d===k+1);
-    if(t.d===k+1){ if(!z&&gleich.length>1)gehe(gleich[(gleich.indexOf(idx)+1)%gleich.length]); return } // mehrere Karten am selben Tag: durchblättern
-    gehe(gleich.length?gleich[0]:im.reduce((b,i)=>Math.abs(T[i].d-k-1)<Math.abs(T[b].d-k-1)?i:b,im[0]),z)});
+  function beiX(px){ // Karte mit dem kleinsten zeitlichen Abstand zur Stelle auf dem Strahl
+    const n=A+Math.max(0,Math.min(breite,px))/breite*(Z-A)-.5;
+    let b=0; N.forEach((w,i)=>{if(Math.abs(w-n)<Math.abs(N[b]-n))b=i}); return b}
+  function zeigeBlase(i){blase.textContent=datumText(T[i],true); blase.classList.add('an');
+    const h=blase.offsetWidth/2; blase.style.left=Math.max(0,Math.min(breite-2*h,x(N[i]+.5)-h))+'px'}
+  let zug=null;
+  const ort=ev=>beiX(ev.clientX-strahl.getBoundingClientRect().left);
+  strahl.addEventListener('pointerdown',ev=>{if(ev.button||zug!==null)return; ev.preventDefault(); halt(); zug=ev.pointerId; strahl.setPointerCapture(zug); const i=ort(ev); gehe(i,true); zeigeBlase(i)});
+  strahl.addEventListener('pointermove',ev=>{if(zug!==null&&ev.pointerId!==zug)return; if(zug===null&&ev.pointerType!=='mouse')return; const i=ort(ev); if(zug!==null)gehe(i,true); zeigeBlase(i)});
+  const ab=ev=>{if(ev.pointerId!==zug)return; zug=null; blase.classList.remove('an')};
+  strahl.addEventListener('pointerup',ab); strahl.addEventListener('pointercancel',ab);
+  strahl.addEventListener('pointerleave',()=>{if(zug===null)blase.classList.remove('an')});
 
   function halt(){if(spielt){clearInterval(spielt);spielt=null;q('.s').textContent='Start'}}
   function spiel(){
@@ -122,7 +121,15 @@ window.Zeitleiste=function(o){
     q('.s').textContent='Stopp';
     spielt=setInterval(()=>{gehe(idx+1); if(idx>=T.length-1)halt()},+q('select').value);
   }
-  q('.z').onclick=()=>{halt();gehe(idx-1)}; q('.v').onclick=()=>{halt();gehe(idx+1)};
+  // Pfeile: ein Tipp = eine Karte, gedrückt halten = weiterlaufen
+  [['.z',-1],['.v',1]].forEach(([k,r])=>{
+    const b=q(k); let t=0, lief=false; const stopp=()=>{clearTimeout(t);t=0};
+    const lauf=()=>{lief=true; gehe(idx+r,true); t=setTimeout(lauf,110)};
+    b.addEventListener('pointerdown',ev=>{if(ev.button)return; lief=false; stopp(); t=setTimeout(lauf,450)});
+    ['pointerup','pointercancel','pointerleave'].forEach(n=>b.addEventListener(n,stopp));
+    b.addEventListener('contextmenu',ev=>ev.preventDefault());
+    b.onclick=()=>{if(lief){lief=false;return} halt(); gehe(idx+r)};
+  });
   if(o.abspielen){q('.s').onclick=spiel; q('select').onchange=ev=>{ev.target.blur(); if(spielt){halt();spiel()}}}
   function masse(){zeichne(); document.documentElement.style.setProperty('--leiste-h',el.offsetHeight+'px')}
   addEventListener('resize',masse); masse();
