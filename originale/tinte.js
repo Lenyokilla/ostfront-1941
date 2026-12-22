@@ -41,7 +41,7 @@ function tinte(id,orte,wachs){
     const a=D[q+3]/255,al=ein[i]?a:a*(1-s*.75),o=al+s*(1-al);
     D[q]=(D[q]*al+255*s*(1-al))/o;D[q+1]=(D[q+1]*al+251*s*(1-al))/o;D[q+2]=(D[q+2]*al+238*s*(1-al))/o;D[q+3]=o*255}
   return id}
-if(typeof document==='undefined')onmessage=async ev=>{const {nr,url,orte,wachs}=ev.data;
-  try{const a=await fetch(url);if(!a.ok)throw 0;const bm=await createImageBitmap(await a.blob()),c=new OffscreenCanvas(bm.width,bm.height),g=c.getContext('2d',{willReadFrequently:true});
+if(typeof document==='undefined')onmessage=async ev=>{const {nr,blob,orte,wachs}=ev.data;
+  try{const bm=await createImageBitmap(blob),c=new OffscreenCanvas(bm.width,bm.height),g=c.getContext('2d',{willReadFrequently:true});
     g.drawImage(bm,0,0);const id=tinte(g.getImageData(0,0,bm.width,bm.height),orte,wachs);postMessage({nr,id},[id.data.buffer])}
   catch(e){postMessage({nr,fehler:1})}};
